@@ -272,3 +272,23 @@ details .dlcs{margin-top:8px}
 .status.upc i{background:var(--gold)}
 .status.upc{color:var(--gold)}
 .rt{color:var(--ink)}
+
+/* DLC desplegable: al tocar la fila se ve la información de la expansión */
+.dlx{border-radius:10px;background:var(--panel2)}
+.dlx>summary{list-style:none;cursor:pointer;background:none;position:relative;padding-right:34px}
+.dlx>summary::-webkit-details-marker{display:none}
+.dlx>summary::after{content:"";position:absolute;right:14px;top:50%;width:8px;height:8px;border-right:2px solid var(--mute);border-bottom:2px solid var(--mute);transform:translateY(-70%) rotate(45deg);transition:transform .2s}
+.dlx[open]>summary::after{transform:translateY(-30%) rotate(-135deg)}
+.dlx>summary:hover{background:#2a3945;border-radius:10px}
+.dlx>summary:focus-visible{outline:2px solid var(--teal);outline-offset:2px;border-radius:10px}
+.dl-info{padding:0 12px 12px}
+.dl-body{display:grid;grid-template-columns:120px minmax(0,1fr);gap:14px;align-items:start;padding-top:10px;border-top:1px solid var(--line)}
+.dl-body.noimg{grid-template-columns:minmax(0,1fr)}
+.dl-body img{width:100%;max-height:180px;object-fit:contain;border-radius:8px;background:var(--panel)}
+.dl-body p{margin:0 0 8px;font-size:14px;line-height:1.5}
+.dl-when{font-size:14px}
+.dl-links{margin:0!important}
+.dl-links a{color:var(--teal);font-weight:600}
+.dl-info{container-type:inline-size}
+/* Tarjeta angosta (móvil o columna de escritorio): imagen arriba y texto a todo el ancho */
+@container (max-width:480px){.dl-body{grid-template-columns:minmax(0,1fr);gap:10px}.dl-body img{width:auto;max-width:100%;max-height:170px;justify-self:center}}

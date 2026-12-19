@@ -371,7 +371,7 @@ async function loadDLC(my) {
     if (!dids.length) { last.dlc = []; return renderDLC(); }
     const ents = {};
     for (let i = 0; i < dids.length; i += 50)
-      Object.assign(ents, (await wd({action:'wbgetentities', ids:dids.slice(i,i+50).join('|'), props:'labels|claims', languages:WDL()})).entities);
+      Object.assign(ents, (await wd({action:'wbgetentities', ids:dids.slice(i,i+50).join('|'), props:'labels|claims|sitelinks|descriptions', languages:WDL()})).entities);
     const need = [...new Set(Object.values(ents).flatMap(e => ids(e, 'P400')))].filter(q => !last.L[q]);
     const L = {...last.L, ...(need.length ? await labels(need) : {})};
     if (my !== seq) return;
@@ -381,6 +381,7 @@ async function loadDLC(my) {
       const pl = q => ({es:name(L[q]), en:(lbl(L[q],'en') || lbl(L[q],'mul') || '').toLowerCase()});
       return {
         name: name(e), en: lbl(e,'en') || lbl(e,'mul') || name(e),
+        id: e.id, links: e.sitelinks || {}, about: desc(e), steam: first(e, 'P1733'), site: first(e, 'P856'),
         kind: ids(e,'P31').includes('Q209163') ? 'Expansión' : 'DLC',
         rel: release(e), gone: !!first(e, 'P2669'), inherit,
         plats: pq.map(pl),
@@ -446,13 +447,13 @@ function renderDLC() {
       : d.rel?.y > new Date().getFullYear() ? `<span class="st soon">${esc(t('soon', d.rel.y))}</span>`
       : last.dlcPricing ? `<span class="st pend" aria-label="${esc(t('checking'))}"><i></i><i></i><i></i></span>`
       : `<span class="st nodeal">${esc(t('noDeal'))}</span>`;
-    return `<li class="dlc">
+    return `<li><details class="dlx" data-i="${list.indexOf(d)}"><summary class="dlc">
       <div>
         <p class="dl-h"><span class="kind">${d.kind === 'Expansión' ? 'EXP' : 'DLC'}</span><b>${esc(dname(d.name))}</b></p>
         <p class="dl-p">${d.rel ? d.rel.y + ' · ' : ''}${esc(pl || t('noPlatData'))}${d.inherit && pl ? ' *' : ''}${d.missing.length ? ` <span class="miss">· ${esc(t('unconfirmed'))}: ${esc(d.missing.map(m => short({es:m, en:m.toLowerCase()})).join(', '))}</span>` : ''}</p>
       </div>
       ${state}
-    </li>`;
+    </summary><div class="dl-info"></div></details></li>`;
   };
   const top = list.slice(0, 4), rest = list.slice(4);
   box.innerHTML = `<h3>${esc(t('dlc'))}</h3>
@@ -461,6 +462,55 @@ function renderDLC() {
     ${rest.length ? `<details><summary>${esc(t('more', rest.length))}</summary><ul class="dlcs">${rest.map(row).join('')}</ul></details>` : ''}
     <details class="note"><summary>${esc(t('dlcSrc'))}</summary><p class="muted">${esc(t('dlcSrcText'))}</p></details>`;
 }
+// Al abrir un DLC se carga su información: portada, fecha, resumen de Wikipedia y enlaces
+document.addEventListener('toggle', e => {
+  const x = e.target; if (!x.matches?.('.dlx') || !x.open) return;
+  const box = x.querySelector('.dl-info'), d = last.dlc?.[+x.dataset.i];
+  if (!d || box.dataset.lang === lang) return;
+  box.dataset.lang = lang;
+  box.innerHTML = '<div class="skel"></div><div class="skel" style="width:70%"></div>';
+  dlcInfo(d).then(html => { if (x.isConnected) box.innerHTML = html; });
+}, true);
+async function dlcInfo(d) {
+  const wl = [lang, 'en'].find(l => d.links[l + 'wiki']);
+  let paras = [], img = '', url = '';
+  if (wl) {
+    const wt = d.links[wl + 'wiki'].title;
+    url = `https://${wl}.wikipedia.org/wiki/${encodeURIComponent(wt.replace(/ /g,'_'))}`;
+    const r = await getJSON(`https://${wl}.wikipedia.org/w/api.php?` + new URLSearchParams({action:'query', prop:'extracts|pageimages', exintro:1, explaintext:1, piprop:'thumbnail', pithumbsize:400, pilicense:'any', redirects:1, titles:wt, format:'json', origin:'*', maxage:3600, smaxage:3600})).catch(() => null);
+    const pg = Object.values(r?.query?.pages || {})[0] || {};
+    paras = (pg.extract || '').split(/\n+/).map(p => p.trim()).filter(Boolean);
+    img = pg.thumbnail?.source || '';
+  }
+  // Las Wikipedias en otros idiomas casi nunca tienen la portada (derechos de autor): se toma de la inglesa
+  if (!img && wl !== 'en' && d.links.enwiki) {
+    const r = await getJSON('https://en.wikipedia.org/w/api.php?' + new URLSearchParams({action:'query', prop:'pageimages', piprop:'thumbnail', pithumbsize:400, pilicense:'any', redirects:1, titles:d.links.enwiki.title, format:'json', origin:'*', maxage:3600, smaxage:3600})).catch(() => null);
+    img = Object.values(r?.query?.pages || {})[0]?.thumbnail?.source || '';
+  }
+  // Sin imagen en Wikipedia: cabecera de Steam (ruta clásica y, si falla, la ruta actual)
+  const alt = d.steam ? [`https://cdn.akamai.steamstatic.com/steam/apps/${encodeURIComponent(d.steam)}/header.jpg`, 'steamcmd:' + d.steam] : [];
+  if (!img && alt.length) img = alt.shift();
+  const text = paras.length ? paras.slice(0, 2) : [d.about || t('dlcInfoNone')];
+  const when = d.rel ? `<p class="dl-when"><span class="muted">${esc(t(d.rel.date > new Date() ? 'relSoon' : 'relOut'))}:</span> <b>${esc(d.rel.txt)}</b></p>` : '';
+  const links = [
+    `<a href="#game-${esc(d.id)}">${esc(t('fullSheet'))}</a>`,
+    url && `<a href="${esc(url)}" target="_blank" rel="noopener">Wikipedia${wl !== lang ? esc(t('inEnglish')) : ''}</a>`,
+    d.site && /^https?:\/\//.test(d.site) && `<a href="${esc(d.site)}" target="_blank" rel="noopener">${esc(t('officialSite'))}</a>`
+  ].filter(Boolean).join(' · ');
+  return `<div class="dl-body${img ? '' : ' noimg'}">
+    ${img ? `<img src="${esc(img)}" data-alt="${esc(JSON.stringify(alt))}" alt="${esc(t('coverAlt', d.name))}" onerror="dlcImgFail(this)" onload="if(this.naturalWidth<130)dlcImgFail(this)">` : ''}
+    <div>${when}${text.map(p => `<p>${esc(p)}</p>`).join('')}<p class="dl-links">${links}</p></div>
+  </div>`;
+}
+window.dlcImgFail = async im => {
+  const alt = JSON.parse(im.dataset.alt || '[]');
+  while (alt.length) {
+    let s = alt.shift();
+    if (s.startsWith('steamcmd:')) { s = await steamHeader(s.slice(9)); if (!s) continue; }
+    im.dataset.alt = JSON.stringify(alt); im.src = s; return;
+  }
+  im.closest('.dl-body')?.classList.add('noimg'); im.remove();
+};
 /* ---------- Bloque de fecha junto a la portada: salida (pasado) o estreno previsto (futuro) ---------- */
 // ¿Aún no sale? Con fechas imprecisas ("2027", "marzo de 2027") cuenta como futura mientras el periodo no termine
 function relFuture(rel) {
