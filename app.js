@@ -365,8 +365,16 @@ async function loadDLC(my) {
   const box = $('dlc');
   const {ent, plats, enTitle} = last;
   try {
-    const s = await wd({action:'query', list:'search', srsearch:'haswbstatement:P8646=' + ent.id, srlimit:50});
-    const dids = (s.query?.search || []).map(r => r.title);
+    let s = await wd({action:'query', list:'search', srsearch:'haswbstatement:P8646=' + ent.id, srlimit:50});
+    let dids = (s.query?.search || []).map(r => r.title);
+    // Sin DLC propios pero reemplazado por una nueva versión (p. ej. Final Fantasy XIV -> A Realm Reborn): sus expansiones
+    last.dlcFrom = null;
+    const repl = ids(ent, 'P1366');
+    if (!dids.length && repl.length) {
+      s = await wd({action:'query', list:'search', srsearch:'haswbstatement:' + repl.map(q => 'P8646=' + q).join('|'), srlimit:50});
+      dids = (s.query?.search || []).map(r => r.title);
+      if (dids.length) { const L = await labels(repl); last.dlcFrom = repl.map(q => name(L[q])).filter(Boolean).join(', '); }
+    }
     if (my !== seq) return;
     if (!dids.length) { last.dlc = []; return renderDLC(); }
     const ents = {};
@@ -457,6 +465,7 @@ function renderDLC() {
   };
   const top = list.slice(0, 4), rest = list.slice(4);
   box.innerHTML = `<h3>${esc(t('dlc'))}</h3>
+    ${last.dlcFrom ? `<p class="muted dl-from">${esc(t('dlcFrom', last.dlcFrom))}</p>` : ''}
     <p class="dl-sum"><b>${list.length}</b> ${esc(t('total'))} · <span class="yes">${esc(t('onSalePc', onSale))}</span>${gone ? ` · ${esc(t('retiredN', gone))}` : ''}</p>
     <ul class="dlcs">${top.map(row).join('')}</ul>
     ${rest.length ? `<details><summary>${esc(t('more', rest.length))}</summary><ul class="dlcs">${rest.map(row).join('')}</ul></details>` : ''}
@@ -949,10 +958,241 @@ function mountRail(box, title, sub, cards) {
   });
 }
 
+/* ---------- Recomendador: ¿qué juego me conviene? ---------- */
+// Preguntas -> consulta a Wikidata (plataforma, género, modo, tipo) -> 5 juegos en tarjetas horizontales para comparar.
+// La ruta guarda las respuestas (#rec/ps5,pc/rpg/multi/top), así los resultados se pueden compartir o recargar.
+const REC_PLATS = [
+  ['ps5', 'PS5', ['Q63184502']], ['ps4', 'PS4', ['Q5014725']], ['xsx', 'Xbox Series X|S', ['Q98973368']], ['xone', 'Xbox One', ['Q13361286']],
+  ['sw2', 'Switch 2', ['Q122761124']], ['sw', 'Switch', ['Q19610114']], ['pc', 'PC', ['Q1406']], ['mob', 'Android / iOS', ['Q94', 'Q48493']]
+];
+const REC_GENRES = [
+  ['action', ['Q270948', 'Q343568', 'Q1163960', 'Q401831', 'Q858523']],
+  ['adventure', ['Q23916', 'Q343568', 'Q2628513', 'Q11590806', 'Q19643088']],
+  ['rpg', ['Q744038', 'Q1422746', 'Q1529437', 'Q175173']],
+  ['shooter', ['Q185029', 'Q380266', 'Q1260861', 'Q1044478']],
+  ['horror', ['Q333967', 'Q604725']],
+  ['platform', ['Q828322', 'Q116790414', 'Q116790461', 'Q19643088']],
+  ['fighting', ['Q846224', 'Q130270628', 'Q401831']],
+  ['racing', ['Q860750', 'Q2070892']],
+  ['sports', ['Q868217', 'Q1478420']],
+  ['strategy', ['Q472055', 'Q208189', 'Q2176159', 'Q3139142', 'Q603555', 'Q2313710']],
+  ['sim', ['Q1610017', 'Q1199309', 'Q588289', 'Q1036289', 'Q1198141', 'Q25397095']],
+  ['survival', ['Q21030988', 'Q25397095']],
+  ['puzzle', ['Q54767']],
+  ['party', ['Q7888616', 'Q584105', 'Q2632782']]
+];
+const REC_MODES = ['any', 'single', 'multi', 'coop'];
+const REC_KINDS = ['any', 'new', 'top', 'classic'];
+const MULTI_Q = ['Q6895044', 'Q1758804', 'Q719798', 'Q61005756', 'Q3297989'];
+const recParse = h => {
+  const m = h.match(/^#rec(?:\/([\w,]*)\/([\w,]*)\/(\w+)\/(\w+))?$/); if (!m) return null;
+  const pick = (s, list) => (s || '').split(',').filter(k => list.some(x => x[0] === k));
+  return {plats: pick(m[1], REC_PLATS), genres: pick(m[2], REC_GENRES),
+    mode: REC_MODES.includes(m[3]) ? m[3] : 'any', kind: REC_KINDS.includes(m[4]) ? m[4] : 'any', done: !!m[1]};
+};
+function showRecView() {
+  seq++;
+  $('hero').hidden = true; $('rails').hidden = true; $('miniForm').hidden = false;
+  const R = $('result'); R.hidden = false; scrollTo(0, 0);
+  return R;
+}
+function recForm(p) {
+  const R = showRecView(), my = seq;
+  document.title = t('recTitle') + ' · Waiting for game';
+  const saved = (() => { try { return JSON.parse(store.get('wfg-rec') || 'null'); } catch { return null; } })();
+  const a = p.plats.length || p.genres.length ? p : (saved || {plats:[], genres:[], mode:'any', kind:'any'});
+  const chip = (group, val, label, on, type) => `<label class="rchip"><input type="${type}" name="${group}" value="${val}"${on ? ' checked' : ''}><span>${esc(label)}</span></label>`;
+  R.innerHTML = `<section class="rec">
+    <h2>${esc(t('recTitle'))}</h2><p class="muted">${esc(t('recSub'))}</p>
+    <form id="recForm" class="rform">
+      <fieldset><legend><b>1</b> ${esc(t('recQPlat'))}</legend><p class="muted">${esc(t('recMany'))}</p>
+        <div class="rchips">${REC_PLATS.map(([k, n]) => chip('plat', k, n, a.plats.includes(k), 'checkbox')).join('')}</div></fieldset>
+      <fieldset><legend><b>2</b> ${esc(t('recQKind'))}</legend>
+        <div class="rchips">${REC_KINDS.map(k => chip('kind', k, t('recK_' + k), a.kind === k, 'radio')).join('')}</div></fieldset>
+      <fieldset><legend><b>3</b> ${esc(t('recQMode'))}</legend>
+        <div class="rchips">${REC_MODES.map(k => chip('mode', k, t('recM_' + k), a.mode === k, 'radio')).join('')}</div></fieldset>
+      <fieldset><legend><b>4</b> ${esc(t('recQGenre'))}</legend><p class="muted">${esc(t('recUpTo3'))}</p>
+        <div class="rchips">${REC_GENRES.map(([k]) => chip('genre', k, t('recG_' + k), a.genres.includes(k), 'checkbox')).join('')}</div></fieldset>
+      <p class="rmsg" id="recMsg" role="alert"></p>
+      <button type="submit" class="rgo">${esc(t('recGo'))}</button>
+    </form></section>`;
+  const f = $('recForm');
+  // Máximo 3 géneros: al marcar el cuarto se desmarca el más antiguo
+  const order = [...f.querySelectorAll('input[name=genre]:checked')];
+  f.addEventListener('change', e => {
+    const x = e.target; if (x.name !== 'genre') return;
+    if (x.checked) { order.push(x); if (order.length > 3) order.shift().checked = false; }
+    else order.splice(order.indexOf(x), 1);
+  });
+  f.addEventListener('submit', e => {
+    e.preventDefault();
+    const val = n => [...f.querySelectorAll(`input[name=${n}]:checked`)].map(x => x.value);
+    const plats = val('plat'), genres = val('genre');
+    if (!plats.length || !genres.length) { $('recMsg').textContent = t(!plats.length ? 'recNeedPlat' : 'recNeedGenre'); return; }
+    const ans = {plats, genres, mode: val('mode')[0] || 'any', kind: val('kind')[0] || 'any'};
+    store.set('wfg-rec', JSON.stringify(ans));
+    location.hash = `rec/${plats.join(',')}/${genres.join(',')}/${ans.mode}/${ans.kind}`;
+  });
+  if (my !== seq) return;
+}
+const recQuery = (p, relax) => {
+  const pv = p.plats.flatMap(k => REC_PLATS.find(x => x[0] === k)[2]).map(q => 'wd:' + q).join(' ');
+  const gv = [...new Set(p.genres.flatMap(k => REC_GENRES.find(x => x[0] === k)[1]))].map(q => 'wd:' + q).join(' ');
+  const mode = relax >= 2 ? '' : {
+    single: '?g wdt:P404 wd:Q208850.',
+    multi: `?g wdt:P404 ?md. VALUES ?md { ${MULTI_Q.map(q => 'wd:' + q).join(' ')} }`,
+    coop: '?g wdt:P404 wd:Q1758804.', any: ''}[p.mode];
+  const y = new Date().getFullYear();
+  const kind = relax >= 1 ? '' : {
+    new: `?g wdt:P577 ?d. FILTER(?d >= "${y - 3}-01-01T00:00:00Z"^^xsd:dateTime && ?d <= NOW())`,
+    classic: `FILTER NOT EXISTS { ?g wdt:P577 ?d0 FILTER(?d0 >= "${y - 12}-01-01T00:00:00Z"^^xsd:dateTime) }`,
+    top: '?g wdt:P444 [].', any: ''}[p.kind];
+  // Ya salidos: fuera los anunciados sin fecha o con fecha futura
+  return `SELECT DISTINCT ?g ?sl WHERE {
+    VALUES ?p { ${pv} } ${relax >= 3 ? '' : `VALUES ?ge { ${gv} } ?g wdt:P136 ?ge.`}
+    ?g wdt:P400 ?p; wdt:P31 wd:Q7889; wikibase:sitelinks ?sl.
+    ${mode} ${kind}
+    ?g wdt:P577 ?rel. FILTER(?rel <= NOW())
+    FILTER NOT EXISTS { ?g wdt:P8646 [] }
+    FILTER NOT EXISTS { ?g wdt:P31 wd:Q209163 }
+  } ORDER BY DESC(?sl) LIMIT 24`;
+};
+// Nota de la crítica (0-100) a partir de Metacritic/OpenCritic en Wikidata
+function criticScore(e) {
+  const list = (e.claims?.P444 || []).filter(c => c.rank !== 'deprecated').map(c => {
+    const by = c.qualifiers?.P447?.[0]?.datavalue?.value?.id, v = String(c.mainsnak?.datavalue?.value ?? '');
+    // Solo notas sobre 100 (Metascore, OpenCritic): las de usuarios van sobre 10
+    const m = v.match(/^([\d.,]+)\s*\/\s*100$/); if (!m || !AGG.includes(by)) return null;
+    const s = parseFloat(m[1].replace(',', '.'));
+    return s > 0 && s <= 100 ? s : null;
+  }).filter(v => v != null);
+  return list.length ? Math.round(Math.max(...list)) : null;
+}
+async function recResults(p) {
+  const R = showRecView(), my = seq;
+  document.title = t('recResTitle') + ' · Waiting for game';
+  const chosen = [...p.plats.map(k => REC_PLATS.find(x => x[0] === k)[1]), ...p.genres.map(k => t('recG_' + k)),
+    p.mode !== 'any' && t('recM_' + p.mode), p.kind !== 'any' && t('recK_' + p.kind)].filter(Boolean);
+  const head = `<div class="rec-h"><div><h2>${esc(t('recResTitle'))}</h2>
+      <p class="rsel">${chosen.map(c => `<span>${esc(c)}</span>`).join('')}</p></div>
+      <a class="btn" href="#rec">${esc(t('recEdit'))}</a></div>`;
+  R.innerHTML = `<section class="rec">${head}<div class="loading"><div class="spin"></div>${esc(t('recLoading'))}</div></section>`;
+  try {
+    // Si hay pocas coincidencias se relajan filtros: primero el tipo, luego el modo y al final el género
+    let rows = [], relax = 0;
+    for (; relax < 4; relax++) {
+      if (relax === 1 && p.kind === 'any') continue;
+      if (relax === 2 && p.mode === 'any') continue;
+      const j = await getJSON('https://query.wikidata.org/sparql?format=json&query=' + encodeURIComponent(recQuery(p, relax)));
+      rows = j.results.bindings.map(b => ({id: b.g.value.split('/').pop(), sl: +b.sl.value}));
+      if (rows.length >= 5) break;
+    }
+    if (my !== seq) return;
+    if (!rows.length) throw new Error('none');
+    const d = await wd({action:'wbgetentities', ids: rows.map(r => r.id).join('|'), props:'labels|descriptions|claims|sitelinks', languages: WDL()});
+    if (my !== seq) return;
+    const gq = new Set(p.genres.flatMap(k => REC_GENRES.find(x => x[0] === k)[1]));
+    const pq = new Set(p.plats.flatMap(k => REC_PLATS.find(x => x[0] === k)[2]));
+    const maxSl = Math.max(...rows.map(r => r.sl)) || 1;
+    let cands = rows.map(r => {
+      const e = d.entities[r.id]; if (!e?.claims) return null;
+      const score = criticScore(e), modes = ids(e, 'P404'), genres = ids(e, 'P136');
+      const gm = genres.filter(q => gq.has(q)).length;
+      // Popularidad (enlaces de Wikipedia) + crítica + cuántos géneros elegidos cumple
+      const rank = p.kind === 'top' ? (score ?? 0) * 2 + r.sl / maxSl * 40
+        : r.sl / maxSl * 100 + (score ? (score - 70) * 1.2 : 0) + gm * 8;
+      return {e, sl: r.sl, score, modes, genres, rank, series: ids(e, 'P179'), rel: release(e)};
+    }).filter(Boolean).sort((a, b) => b.rank - a.rank);
+    // Variedad: como mucho un juego por saga
+    const pick = [], seen = new Set();
+    for (const c of cands) { if (c.series.some(s => seen.has(s))) continue; c.series.forEach(s => seen.add(s)); pick.push(c); if (pick.length === 5) break; }
+    for (const c of cands) { if (pick.length >= 5) break; if (!pick.includes(c)) pick.push(c); }
+    const L = await labels(pick.flatMap(c => [...ids(c.e, 'P400'), ...c.genres, ...c.modes, ...ids(c.e, 'P178').slice(0, 2)]));
+    // Carátulas de Wikipedia en inglés en una sola consulta
+    const wt = {}, withWiki = pick.filter(c => c.e.sitelinks?.enwiki);
+    if (withWiki.length) {
+      const r = await getJSON('https://en.wikipedia.org/w/api.php?' + new URLSearchParams({action:'query', prop:'pageimages', piprop:'thumbnail', pithumbsize:500, pilicense:'any', redirects:1, titles: withWiki.map(c => c.e.sitelinks.enwiki.title).join('|'), format:'json', origin:'*'})).catch(() => ({}));
+      const alias = {}; for (const x of [...(r.query?.normalized || []), ...(r.query?.redirects || [])]) alias[x.to] = x.from;
+      for (const pg of Object.values(r.query?.pages || {})) if (pg.thumbnail) { let k = pg.title; while (alias[k]) k = alias[k]; wt[k] = pg.thumbnail.source; }
+    }
+    if (my !== seq) return;
+    const en = q => (lbl(L[q], 'en') || lbl(L[q], 'mul') || '').toLowerCase();
+    // Destacados para comparar
+    const best = Math.max(...pick.map(c => c.score ?? -1));
+    const newest = Math.max(...pick.map(c => c.rel ? +c.rel.date : 0));
+    const cards = pick.map((c, i) => {
+      const e = c.e, steam = first(e, 'P1733'), p18 = first(e, 'P18'), logo = first(e, 'P154');
+      // La tarjeta es casi cuadrada: primero la carátula de Wikipedia (vertical), luego la cabecera de Steam,
+      // la imagen de Commons y, como último recurso, el logotipo del juego
+      const srcs = [wt[e.sitelinks?.enwiki?.title], steam && `https://cdn.akamai.steamstatic.com/steam/apps/${encodeURIComponent(steam)}/header.jpg`, steam && 'steamcmd:' + steam,
+        p18 && `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(p18)}?width=500`,
+        logo && `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(logo)}?width=500#logo`].filter(Boolean);
+      const img = srcs.shift() || '';
+      const plats = [...new Map(ids(e, 'P400').map(q => [short({en: en(q), es: name(L[q])}), pq.has(q)])).entries()]
+        .sort((a, b) => b[1] - a[1]).slice(0, 7);
+      const gens = c.genres.slice(0, 4).map(q => [name(L[q]), gq.has(q)]).filter(g => g[0]);
+      const single = c.modes.includes('Q208850'), multi = c.modes.some(q => MULTI_Q.includes(q)), coop = c.modes.includes('Q1758804');
+      const dev = ids(e, 'P178').slice(0, 2).map(q => name(L[q])).filter(Boolean).join(', ');
+      const tags = [c.score != null && c.score === best && t('recBest'), c.rel && +c.rel.date === newest && pick.length > 1 && t('recNewest')].filter(Boolean);
+      const yn = (ok, label) => `<li class="${ok ? 'yes' : 'no'}">${ok ? '✓' : '–'} ${esc(label)}</li>`;
+      const cls = c.score == null ? ' none' : c.score >= 80 ? '' : c.score >= 60 ? ' maybe' : ' bad';
+      return `<article class="rcard">
+        <a class="rimg" href="#game-${esc(e.id)}" aria-label="${esc(name(e))}"><div class="ph"><b>${esc(name(e))}</b></div>${img ? `<img src="${esc(img)}" data-alt="${esc(JSON.stringify(srcs))}" alt="">` : ''}<span class="rnum">${i + 1}</span></a>
+        <div class="rbody">
+          <div class="rtop">
+            <div><h3><a href="#game-${esc(e.id)}">${esc(name(e))}</a></h3>
+              <p class="muted">${[c.rel?.y, dev].filter(Boolean).map(esc).join(' · ')}</p></div>
+            <div class="rscore${cls}" title="${esc(t('recScoreTip'))}">${c.score != null ? c.score : '–'}<small>${esc(t('recCritic'))}</small></div>
+          </div>
+          ${tags.length ? `<p class="rtags">${tags.map(x => `<span>${esc(x)}</span>`).join('')}</p>` : ''}
+          ${(d => d && !(d.length < 40 && /\b(19|20)\d\d\b/.test(d)) ? `<p class="rdesc">${esc(d)}</p>` : '')(desc(e))}
+          <dl class="rfacts">
+            <div><dt>${esc(t('recPlats'))}</dt><dd>${plats.map(([n, on]) => `<span class="rp${on ? ' on' : ''}">${esc(n)}</span>`).join('')}</dd></div>
+            <div><dt>${esc(t('recGenres'))}</dt><dd>${gens.map(([n, on]) => `<span class="rp${on ? ' on' : ''}">${esc(n)}</span>`).join('') || '–'}</dd></div>
+            <div><dt>${esc(t('recModes'))}</dt><dd><ul class="rmodes">${yn(single, t('single'))}${yn(multi, t('multi'))}${yn(coop, t('coop'))}</ul></dd></div>
+          </dl>
+          <p class="rprice" data-steam="${esc(steam || '')}" data-title="${esc(lbl(e, 'en') || name(e))}"></p>
+          <a class="rmore" href="#game-${esc(e.id)}">${esc(t('fullSheet'))} →</a>
+        </div>
+      </article>`;
+    }).join('');
+    R.innerHTML = `<section class="rec">${head}
+      ${relax > 0 ? `<p class="rnote">${esc(t('recRelaxed'))}</p>` : ''}
+      <div class="rlist">${cards}</div>
+      <p class="muted rsrc">${esc(t('recSrc'))}</p></section>`;
+    R.querySelectorAll('.rimg img').forEach(im => {
+      const next = async () => {
+        const alt = JSON.parse(im.dataset.alt || '[]');
+        while (alt.length) { let s = alt.shift(); if (s.startsWith('steamcmd:')) { s = await steamHeader(s.slice(9)); if (!s) continue; } im.dataset.alt = JSON.stringify(alt); im.src = s; return; }
+        im.remove();
+      };
+      const ok = () => { if (im.naturalWidth < 130) return next();
+        if (im.src.endsWith('#logo')) { im.parentNode.classList.add('logo'); im.classList.add('on'); return; }
+        if (fitWhole(im)) { im.parentNode.classList.add('poster'); im.parentNode.style.setProperty('--bgimg', `url("${im.src.replace(/"/g, '%22')}")`); } im.classList.add('on'); };
+      im.onload = ok; im.onerror = next;
+      if (im.complete) { if (im.naturalWidth) ok(); else next(); }
+    });
+    recPrices(my);
+  } catch {
+    if (my !== seq) return;
+    R.innerHTML = `<section class="rec">${head}<p class="err">${esc(t('recNone'))}</p></section>`;
+  }
+}
+// Mejor precio actual en tiendas de PC (CheapShark), cuando el juego está en Steam
+async function recPrices(my) {
+  await Promise.all([...document.querySelectorAll('.rprice[data-steam]')].filter(x => x.dataset.steam).map(async x => {
+    const r = await getJSON(CS + 'games?' + new URLSearchParams({steamAppID: x.dataset.steam})).catch(() => []);
+    if (my !== seq || !r[0]) return;
+    x.innerHTML = `<span class="muted">${esc(t('recPcFrom'))}</span> <a class="price-s" href="https://www.cheapshark.com/redirect?dealID=${encodeURIComponent(r[0].cheapestDealID)}" target="_blank" rel="noopener">${esc(money(+r[0].cheapest))}</a>`;
+  }));
+}
+
 /* ---------- Rutas ---------- */
 function route() {
   const m = location.hash.match(/^#game-(Q\d+)$/);
   if (m) return load(m[1]);
+  const rec = recParse(location.hash);
+  if (rec) return rec.done && rec.plats.length && rec.genres.length ? recResults(rec) : recForm(rec);
   seq++;
   document.title = 'Waiting for game';
   $('result').hidden = true; $('result').innerHTML = '';

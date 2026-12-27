@@ -24,7 +24,7 @@ es: {
   linuxNative:'Versión nativa para Linux', macNative:'Versión nativa para macOS', retroTitle:'Retrocompatibilidad', retroOnly:'Solo en las plataformas originales listadas', protondb:'Ver reportes en ProtonDB',
   single:'Un jugador', multi:'Multijugador', coop:'Cooperativo', online:'Juego en línea', local:'Juego local (misma consola)',
   yes:'Sí', no:'No', tbc:'Por confirmar', upTo:n => 'Hasta ' + n, several:'Varios',
-  dlcInfoNone:'No hay más información registrada sobre este contenido.', fullSheet:'Ver ficha completa', officialSite:'Sitio oficial', dlcNone:'No hay DLC ni expansiones registrados para este juego.', dlcErr:'No pudimos cargar los DLC de este juego.',
+  dlcFrom:n => `Expansiones de ${n}, la versión que reemplazó a este juego.`, dlcInfoNone:'No hay más información registrada sobre este contenido.', fullSheet:'Ver ficha completa', officialSite:'Sitio oficial', dlcNone:'No hay DLC ni expansiones registrados para este juego.', dlcErr:'No pudimos cargar los DLC de este juego.',
   retired:'Retirado', soon:y => 'Próx. ' + y, noDeal:'Sin oferta PC', bestPc:'Mejor precio en tiendas de PC',
   total:'en total', onSalePc:n => n + ' a la venta en PC', retiredN:n => n + ' ' + pl(n,'retirado','retirados'), more:n => 'Ver ' + n + ' más',
   noPlatData:'Sin datos de plataformas', unconfirmed:'Sin confirmar', dlcSrc:'¿De dónde salen estos datos?',
@@ -61,7 +61,7 @@ en: {
   linuxNative:'Native Linux version', macNative:'Native macOS version', retroTitle:'Backward compatibility', retroOnly:'Only on the original platforms listed', protondb:'See reports on ProtonDB',
   single:'Single player', multi:'Multiplayer', coop:'Co-op', online:'Online play', local:'Local play (same console)',
   yes:'Yes', no:'No', tbc:'Unconfirmed', upTo:n => 'Up to ' + n, several:'Several',
-  dlcInfoNone:'No further information recorded for this content.', fullSheet:'View full page', officialSite:'Official site', dlcNone:'No DLC or expansions recorded for this game.', dlcErr:'We couldn’t load this game’s DLC.',
+  dlcFrom:n => `Expansions for ${n}, the version that replaced this game.`, dlcInfoNone:'No further information recorded for this content.', fullSheet:'View full page', officialSite:'Official site', dlcNone:'No DLC or expansions recorded for this game.', dlcErr:'We couldn’t load this game’s DLC.',
   retired:'Delisted', soon:y => 'Coming ' + y, noDeal:'No PC deal', bestPc:'Best price in PC stores',
   total:'in total', onSalePc:n => n + ' on sale for PC', retiredN:n => n + ' delisted', more:n => 'Show ' + n + ' more',
   noPlatData:'No platform data', unconfirmed:'Unconfirmed', dlcSrc:'Where does this data come from?',
@@ -98,7 +98,7 @@ pt: {
   linuxNative:'Versão nativa para Linux', macNative:'Versão nativa para macOS', retroTitle:'Retrocompatibilidade', retroOnly:'Só nas plataformas originais listadas', protondb:'Ver relatos no ProtonDB',
   single:'Um jogador', multi:'Multijogador', coop:'Cooperativo', online:'Jogo online', local:'Jogo local (mesmo console)',
   yes:'Sim', no:'Não', tbc:'A confirmar', upTo:n => 'Até ' + n, several:'Vários',
-  dlcInfoNone:'Não há mais informações registradas sobre este conteúdo.', fullSheet:'Ver ficha completa', officialSite:'Site oficial', dlcNone:'Não há DLC nem expansões registrados para este jogo.', dlcErr:'Não foi possível carregar os DLC deste jogo.',
+  dlcFrom:n => `Expansões de ${n}, a versão que substituiu este jogo.`, dlcInfoNone:'Não há mais informações registradas sobre este conteúdo.', fullSheet:'Ver ficha completa', officialSite:'Site oficial', dlcNone:'Não há DLC nem expansões registrados para este jogo.', dlcErr:'Não foi possível carregar os DLC deste jogo.',
   retired:'Retirado', soon:y => 'Em ' + y, noDeal:'Sem oferta PC', bestPc:'Melhor preço em lojas de PC',
   total:'no total', onSalePc:n => n + ' à venda no PC', retiredN:n => n + ' ' + pl(n,'retirado','retirados'), more:n => 'Ver mais ' + n,
   noPlatData:'Sem dados de plataformas', unconfirmed:'Não confirmado', dlcSrc:'De onde vêm estes dados?',
@@ -135,7 +135,7 @@ fr: {
   linuxNative:'Version native Linux', macNative:'Version native macOS', retroTitle:'Rétrocompatibilité', retroOnly:'Uniquement sur les plateformes d’origine', protondb:'Voir les rapports sur ProtonDB',
   single:'Solo', multi:'Multijoueur', coop:'Coopération', online:'Jeu en ligne', local:'Jeu local (même console)',
   yes:'Oui', no:'Non', tbc:'À confirmer', upTo:n => 'Jusqu’à ' + n, several:'Plusieurs',
-  dlcInfoNone:'Aucune autre information enregistrée pour ce contenu.', fullSheet:'Voir la fiche complète', officialSite:'Site officiel', dlcNone:'Aucun DLC ni extension enregistré pour ce jeu.', dlcErr:'Impossible de charger les DLC de ce jeu.',
+  dlcFrom:n => `Extensions de ${n}, la version qui a remplacé ce jeu.`, dlcInfoNone:'Aucune autre information enregistrée pour ce contenu.', fullSheet:'Voir la fiche complète', officialSite:'Site officiel', dlcNone:'Aucun DLC ni extension enregistré pour ce jeu.', dlcErr:'Impossible de charger les DLC de ce jeu.',
   retired:'Retiré', soon:y => 'Prévu ' + y, noDeal:'Pas d’offre PC', bestPc:'Meilleur prix en boutique PC',
   total:'au total', onSalePc:n => n + ' en vente sur PC', retiredN:n => n + ' ' + pl(n,'retiré','retirés'), more:n => 'Voir ' + n + ' de plus',
   noPlatData:'Aucune donnée de plateforme', unconfirmed:'Non confirmé', dlcSrc:'D’où viennent ces données ?',
@@ -172,7 +172,7 @@ de: {
   linuxNative:'Native Linux-Version', macNative:'Native macOS-Version', retroTitle:'Abwärtskompatibilität', retroOnly:'Nur auf den genannten Originalplattformen', protondb:'Berichte auf ProtonDB ansehen',
   single:'Einzelspieler', multi:'Mehrspieler', coop:'Koop', online:'Online-Spiel', local:'Lokal (gleiche Konsole)',
   yes:'Ja', no:'Nein', tbc:'Unbestätigt', upTo:n => 'Bis zu ' + n, several:'Mehrere',
-  dlcInfoNone:'Zu diesem Inhalt sind keine weiteren Informationen erfasst.', fullSheet:'Vollständige Seite ansehen', officialSite:'Offizielle Website', dlcNone:'Für dieses Spiel sind keine DLC oder Erweiterungen erfasst.', dlcErr:'Die DLC dieses Spiels konnten nicht geladen werden.',
+  dlcFrom:n => `Erweiterungen für ${n}, die Version, die dieses Spiel ersetzt hat.`, dlcInfoNone:'Zu diesem Inhalt sind keine weiteren Informationen erfasst.', fullSheet:'Vollständige Seite ansehen', officialSite:'Offizielle Website', dlcNone:'Für dieses Spiel sind keine DLC oder Erweiterungen erfasst.', dlcErr:'Die DLC dieses Spiels konnten nicht geladen werden.',
   retired:'Nicht mehr erhältlich', soon:y => 'Ab ' + y, noDeal:'Kein PC-Angebot', bestPc:'Bester Preis in PC-Shops',
   total:'insgesamt', onSalePc:n => n + ' für PC erhältlich', retiredN:n => n + ' nicht mehr erhältlich', more:n => n + ' weitere anzeigen',
   noPlatData:'Keine Plattformdaten', unconfirmed:'Unbestätigt', dlcSrc:'Woher stammen diese Daten?',
@@ -209,7 +209,7 @@ it: {
   linuxNative:'Versione nativa per Linux', macNative:'Versione nativa per macOS', retroTitle:'Retrocompatibilità', retroOnly:'Solo sulle piattaforme originali elencate', protondb:'Vedi i report su ProtonDB',
   single:'Giocatore singolo', multi:'Multigiocatore', coop:'Cooperativa', online:'Gioco online', local:'Gioco locale (stessa console)',
   yes:'Sì', no:'No', tbc:'Da confermare', upTo:n => 'Fino a ' + n, several:'Vari',
-  dlcInfoNone:'Nessun’altra informazione registrata per questo contenuto.', fullSheet:'Vedi scheda completa', officialSite:'Sito ufficiale', dlcNone:'Nessun DLC o espansione registrato per questo gioco.', dlcErr:'Impossibile caricare i DLC di questo gioco.',
+  dlcFrom:n => `Espansioni di ${n}, la versione che ha sostituito questo gioco.`, dlcInfoNone:'Nessun’altra informazione registrata per questo contenuto.', fullSheet:'Vedi scheda completa', officialSite:'Sito ufficiale', dlcNone:'Nessun DLC o espansione registrato per questo gioco.', dlcErr:'Impossibile caricare i DLC di questo gioco.',
   retired:'Ritirato', soon:y => 'In arrivo ' + y, noDeal:'Nessuna offerta PC', bestPc:'Miglior prezzo nei negozi PC',
   total:'in totale', onSalePc:n => n + ' in vendita su PC', retiredN:n => n + ' ' + pl(n,'ritirato','ritirati'), more:n => 'Mostra altri ' + n,
   noPlatData:'Nessun dato sulle piattaforme', unconfirmed:'Non confermato', dlcSrc:'Da dove vengono questi dati?',
@@ -227,3 +227,89 @@ it: {
   consoleNote:'PlayStation, Xbox e Nintendo non pubblicano i prezzi tramite API: il pulsante apre il gioco nel negozio della tua regione.'
 }
 };
+
+// Recomendador
+Object.assign(I18N.es, {
+  recBtn:'¿No sabes qué jugar? Te recomendamos 5 juegos', recTitle:'Encuentra tu próximo juego', recSub:'Responde 4 preguntas y te sugerimos 5 juegos para comparar.',
+  recQPlat:'¿En qué plataforma juegas?', recMany:'Puedes elegir varias.', recQKind:'¿Qué tipo de juego buscas?', recQMode:'¿Juegas solo o con más gente?', recQGenre:'¿Qué géneros te gustan?', recUpTo3:'Hasta 3.',
+  recK_any:'Cualquiera', recK_new:'Lo más nuevo', recK_top:'Aclamados por la crítica', recK_classic:'Clásicos',
+  recM_any:'Me da igual', recM_single:'Un jugador', recM_multi:'Multijugador', recM_coop:'Cooperativo',
+  recG_action:'Acción', recG_adventure:'Aventura', recG_rpg:'Rol (RPG)', recG_shooter:'Disparos', recG_horror:'Terror', recG_platform:'Plataformas', recG_fighting:'Lucha',
+  recG_racing:'Carreras', recG_sports:'Deportes', recG_strategy:'Estrategia', recG_sim:'Simulación', recG_survival:'Supervivencia', recG_puzzle:'Puzle', recG_party:'Fiesta y música',
+  recGo:'Ver mis 5 juegos', recNeedPlat:'Elige al menos una plataforma.', recNeedGenre:'Elige al menos un género.',
+  recResTitle:'Tus 5 recomendaciones', recEdit:'Cambiar respuestas', recLoading:'Buscando juegos que encajen contigo…',
+  recRelaxed:'Había pocos juegos con todas tus respuestas, así que ampliamos un poco la búsqueda.', recNone:'No encontramos juegos con esas respuestas. Prueba con otras plataformas o géneros.',
+  recBest:'Mejor valorado', recNewest:'El más reciente', recCritic:'crítica', recScoreTip:'Nota de la crítica (Metacritic u OpenCritic) sobre 100',
+  recPlats:'Plataformas', recGenres:'Géneros', recModes:'Modos', recPcFrom:'PC desde',
+  recSrc:'Selección según tus respuestas con datos de Wikidata: se priorizan los juegos más conocidos y mejor valorados, uno por saga. En verde, lo que coincide con lo que elegiste.'
+});
+Object.assign(I18N.en, {
+  recBtn:'Not sure what to play? Get 5 picks', recTitle:'Find your next game', recSub:'Answer 4 questions and we’ll suggest 5 games to compare.',
+  recQPlat:'Which platform do you play on?', recMany:'You can pick several.', recQKind:'What kind of game are you after?', recQMode:'Playing alone or with others?', recQGenre:'Which genres do you like?', recUpTo3:'Up to 3.',
+  recK_any:'Any', recK_new:'Newest', recK_top:'Critically acclaimed', recK_classic:'Classics',
+  recM_any:'Don’t mind', recM_single:'Single player', recM_multi:'Multiplayer', recM_coop:'Co-op',
+  recG_action:'Action', recG_adventure:'Adventure', recG_rpg:'Role-playing (RPG)', recG_shooter:'Shooter', recG_horror:'Horror', recG_platform:'Platformer', recG_fighting:'Fighting',
+  recG_racing:'Racing', recG_sports:'Sports', recG_strategy:'Strategy', recG_sim:'Simulation', recG_survival:'Survival', recG_puzzle:'Puzzle', recG_party:'Party & music',
+  recGo:'Show my 5 games', recNeedPlat:'Pick at least one platform.', recNeedGenre:'Pick at least one genre.',
+  recResTitle:'Your 5 picks', recEdit:'Change answers', recLoading:'Finding games that fit you…',
+  recRelaxed:'Few games matched all your answers, so we widened the search a little.', recNone:'No games matched those answers. Try other platforms or genres.',
+  recBest:'Top rated', recNewest:'Newest', recCritic:'critics', recScoreTip:'Critic score (Metacritic or OpenCritic) out of 100',
+  recPlats:'Platforms', recGenres:'Genres', recModes:'Modes', recPcFrom:'PC from',
+  recSrc:'Picked from your answers using Wikidata: the best-known and best-rated games come first, one per series. Green marks what matches your choices.'
+});
+Object.assign(I18N.pt, {
+  recBtn:'Não sabe o que jogar? Recomendamos 5 jogos', recTitle:'Encontre seu próximo jogo', recSub:'Responda 4 perguntas e sugerimos 5 jogos para comparar.',
+  recQPlat:'Em qual plataforma você joga?', recMany:'Pode escolher várias.', recQKind:'Que tipo de jogo você procura?', recQMode:'Joga sozinho ou com outras pessoas?', recQGenre:'Quais gêneros você curte?', recUpTo3:'Até 3.',
+  recK_any:'Qualquer', recK_new:'Os mais novos', recK_top:'Aclamados pela crítica', recK_classic:'Clássicos',
+  recM_any:'Tanto faz', recM_single:'Um jogador', recM_multi:'Multijogador', recM_coop:'Cooperativo',
+  recG_action:'Ação', recG_adventure:'Aventura', recG_rpg:'RPG', recG_shooter:'Tiro', recG_horror:'Terror', recG_platform:'Plataforma', recG_fighting:'Luta',
+  recG_racing:'Corrida', recG_sports:'Esportes', recG_strategy:'Estratégia', recG_sim:'Simulação', recG_survival:'Sobrevivência', recG_puzzle:'Quebra-cabeça', recG_party:'Festa e música',
+  recGo:'Ver meus 5 jogos', recNeedPlat:'Escolha pelo menos uma plataforma.', recNeedGenre:'Escolha pelo menos um gênero.',
+  recResTitle:'Suas 5 recomendações', recEdit:'Mudar respostas', recLoading:'Procurando jogos que combinam com você…',
+  recRelaxed:'Poucos jogos atendiam a todas as respostas, então ampliamos um pouco a busca.', recNone:'Nenhum jogo encontrado com essas respostas. Tente outras plataformas ou gêneros.',
+  recBest:'Mais bem avaliado', recNewest:'O mais recente', recCritic:'crítica', recScoreTip:'Nota da crítica (Metacritic ou OpenCritic) de 0 a 100',
+  recPlats:'Plataformas', recGenres:'Gêneros', recModes:'Modos', recPcFrom:'PC a partir de',
+  recSrc:'Seleção feita com suas respostas e dados do Wikidata: primeiro os jogos mais conhecidos e bem avaliados, um por série. Em verde, o que coincide com sua escolha.'
+});
+Object.assign(I18N.fr, {
+  recBtn:'Vous ne savez pas à quoi jouer ? 5 suggestions', recTitle:'Trouvez votre prochain jeu', recSub:'Répondez à 4 questions et nous vous proposons 5 jeux à comparer.',
+  recQPlat:'Sur quelle plateforme jouez-vous ?', recMany:'Plusieurs choix possibles.', recQKind:'Quel type de jeu cherchez-vous ?', recQMode:'Seul ou à plusieurs ?', recQGenre:'Quels genres aimez-vous ?', recUpTo3:'Jusqu’à 3.',
+  recK_any:'Peu importe', recK_new:'Les plus récents', recK_top:'Acclamés par la critique', recK_classic:'Classiques',
+  recM_any:'Peu importe', recM_single:'Solo', recM_multi:'Multijoueur', recM_coop:'Coopération',
+  recG_action:'Action', recG_adventure:'Aventure', recG_rpg:'Jeu de rôle', recG_shooter:'Tir', recG_horror:'Horreur', recG_platform:'Plateformes', recG_fighting:'Combat',
+  recG_racing:'Course', recG_sports:'Sport', recG_strategy:'Stratégie', recG_sim:'Simulation', recG_survival:'Survie', recG_puzzle:'Réflexion', recG_party:'Party et musique',
+  recGo:'Voir mes 5 jeux', recNeedPlat:'Choisissez au moins une plateforme.', recNeedGenre:'Choisissez au moins un genre.',
+  recResTitle:'Vos 5 suggestions', recEdit:'Modifier les réponses', recLoading:'Recherche de jeux qui vous correspondent…',
+  recRelaxed:'Peu de jeux correspondaient à toutes vos réponses : la recherche a été un peu élargie.', recNone:'Aucun jeu ne correspond. Essayez d’autres plateformes ou genres.',
+  recBest:'Le mieux noté', recNewest:'Le plus récent', recCritic:'critique', recScoreTip:'Note de la critique (Metacritic ou OpenCritic) sur 100',
+  recPlats:'Plateformes', recGenres:'Genres', recModes:'Modes', recPcFrom:'PC dès',
+  recSrc:'Sélection selon vos réponses avec les données de Wikidata : les jeux les plus connus et les mieux notés d’abord, un par série. En vert, ce qui correspond à vos choix.'
+});
+Object.assign(I18N.de, {
+  recBtn:'Keine Idee, was du spielen sollst? 5 Vorschläge', recTitle:'Finde dein nächstes Spiel', recSub:'Beantworte 4 Fragen und wir schlagen dir 5 Spiele zum Vergleichen vor.',
+  recQPlat:'Auf welcher Plattform spielst du?', recMany:'Mehrfachauswahl möglich.', recQKind:'Welche Art von Spiel suchst du?', recQMode:'Allein oder mit anderen?', recQGenre:'Welche Genres magst du?', recUpTo3:'Bis zu 3.',
+  recK_any:'Egal', recK_new:'Ganz neu', recK_top:'Von der Kritik gefeiert', recK_classic:'Klassiker',
+  recM_any:'Egal', recM_single:'Einzelspieler', recM_multi:'Mehrspieler', recM_coop:'Koop',
+  recG_action:'Action', recG_adventure:'Abenteuer', recG_rpg:'Rollenspiel', recG_shooter:'Shooter', recG_horror:'Horror', recG_platform:'Jump ’n’ Run', recG_fighting:'Kampfspiel',
+  recG_racing:'Rennspiel', recG_sports:'Sport', recG_strategy:'Strategie', recG_sim:'Simulation', recG_survival:'Survival', recG_puzzle:'Puzzle', recG_party:'Party & Musik',
+  recGo:'Meine 5 Spiele zeigen', recNeedPlat:'Wähle mindestens eine Plattform.', recNeedGenre:'Wähle mindestens ein Genre.',
+  recResTitle:'Deine 5 Vorschläge', recEdit:'Antworten ändern', recLoading:'Suche passende Spiele…',
+  recRelaxed:'Nur wenige Spiele passten zu allen Antworten, daher wurde die Suche etwas erweitert.', recNone:'Keine passenden Spiele gefunden. Versuch andere Plattformen oder Genres.',
+  recBest:'Am besten bewertet', recNewest:'Am neuesten', recCritic:'Kritik', recScoreTip:'Kritikerwertung (Metacritic oder OpenCritic) von 100',
+  recPlats:'Plattformen', recGenres:'Genres', recModes:'Modi', recPcFrom:'PC ab',
+  recSrc:'Auswahl nach deinen Antworten mit Daten von Wikidata: bekannteste und bestbewertete Spiele zuerst, eins pro Reihe. Grün markiert, was zu deiner Auswahl passt.'
+});
+Object.assign(I18N.it, {
+  recBtn:'Non sai a cosa giocare? Ti consigliamo 5 giochi', recTitle:'Trova il tuo prossimo gioco', recSub:'Rispondi a 4 domande e ti suggeriamo 5 giochi da confrontare.',
+  recQPlat:'Su quale piattaforma giochi?', recMany:'Puoi sceglierne più di una.', recQKind:'Che tipo di gioco cerchi?', recQMode:'Giochi da solo o in compagnia?', recQGenre:'Quali generi ti piacciono?', recUpTo3:'Fino a 3.',
+  recK_any:'Qualsiasi', recK_new:'I più nuovi', recK_top:'Acclamati dalla critica', recK_classic:'Classici',
+  recM_any:'Indifferente', recM_single:'Giocatore singolo', recM_multi:'Multigiocatore', recM_coop:'Cooperativo',
+  recG_action:'Azione', recG_adventure:'Avventura', recG_rpg:'Gioco di ruolo', recG_shooter:'Sparatutto', recG_horror:'Horror', recG_platform:'Piattaforme', recG_fighting:'Picchiaduro',
+  recG_racing:'Corse', recG_sports:'Sport', recG_strategy:'Strategia', recG_sim:'Simulazione', recG_survival:'Sopravvivenza', recG_puzzle:'Rompicapo', recG_party:'Party e musica',
+  recGo:'Mostra i miei 5 giochi', recNeedPlat:'Scegli almeno una piattaforma.', recNeedGenre:'Scegli almeno un genere.',
+  recResTitle:'I tuoi 5 consigli', recEdit:'Cambia risposte', recLoading:'Cerco giochi adatti a te…',
+  recRelaxed:'Pochi giochi rispettavano tutte le risposte, quindi abbiamo allargato un po’ la ricerca.', recNone:'Nessun gioco trovato con queste risposte. Prova altre piattaforme o generi.',
+  recBest:'Il più votato', recNewest:'Il più recente', recCritic:'critica', recScoreTip:'Voto della critica (Metacritic o OpenCritic) su 100',
+  recPlats:'Piattaforme', recGenres:'Generi', recModes:'Modalità', recPcFrom:'PC da',
+  recSrc:'Selezione basata sulle tue risposte con dati di Wikidata: prima i giochi più noti e meglio valutati, uno per serie. In verde ciò che corrisponde alle tue scelte.'
+});
