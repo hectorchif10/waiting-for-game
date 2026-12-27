@@ -360,3 +360,16 @@ details .dlcs{margin-top:8px}
 .rimg.logo{background:radial-gradient(100% 90% at 50% 20%,#2b3a44,var(--panel2))}
 .rimg.logo img{object-fit:contain;padding:28px}
 .rimg.logo .ph{display:none}
+
+/* Sorpréndeme */
+.recrow{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:18px}
+.recrow .recbtn{margin-top:0}
+.sbtn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:1px solid var(--gold);background:rgba(242,193,78,.1);color:var(--ink);font:inherit;font-weight:600;border-radius:999px;padding:8px 16px;min-height:40px;cursor:pointer;transition:background .2s}
+.sbtn:hover,.sbtn:focus-visible{background:rgba(242,193,78,.24)}
+.sbtn:disabled{opacity:.7;cursor:progress}
+.sbtn.big{min-height:48px;padding:12px 22px}
+.rbtns{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.rbtns .rgo{justify-self:auto}
+.rbtns .sbtn.big{height:56px;font-size:17px;padding:0 26px}
+.sbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin:0 0 16px;padding:10px 14px;border-radius:12px;background:rgba(242,193,78,.1);border:1px solid rgba(242,193,78,.35);color:var(--gold);font-weight:600}
+@media(max-width:700px){.rbtns>*{flex:1 1 100%}.recrow>*{flex:1 1 100%}}

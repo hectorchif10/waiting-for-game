@@ -313,3 +313,11 @@ Object.assign(I18N.it, {
   recPlats:'Piattaforme', recGenres:'Generi', recModes:'Modalità', recPcFrom:'PC da',
   recSrc:'Selezione basata sulle tue risposte con dati di Wikidata: prima i giochi più noti e meglio valutati, uno per serie. In verde ciò che corrisponde alle tue scelte.'
 });
+
+// Sorpréndeme
+Object.assign(I18N.es, {surprise:'Sorpréndeme', surprising:'Eligiendo…', surpriseBar:'Elegido al azar para ti', surpriseAgain:'🎲 Otro al azar', surpriseErr:'No se pudo, intenta de nuevo', surpriseHint:'«Sorpréndeme» elige un juego al azar entre los que cumplen lo que hayas marcado.'});
+Object.assign(I18N.en, {surprise:'Surprise me', surprising:'Picking…', surpriseBar:'Picked at random for you', surpriseAgain:'🎲 Another one', surpriseErr:'Couldn’t pick one, try again', surpriseHint:'“Surprise me” picks a random game among those matching what you’ve selected.'});
+Object.assign(I18N.pt, {surprise:'Surpreenda-me', surprising:'Escolhendo…', surpriseBar:'Escolhido ao acaso para você', surpriseAgain:'🎲 Outro ao acaso', surpriseErr:'Não deu, tente de novo', surpriseHint:'“Surpreenda-me” escolhe um jogo ao acaso entre os que atendem ao que você marcou.'});
+Object.assign(I18N.fr, {surprise:'Surprends-moi', surprising:'Tirage…', surpriseBar:'Choisi au hasard pour vous', surpriseAgain:'🎲 Un autre', surpriseErr:'Échec, réessayez', surpriseHint:'« Surprends-moi » tire un jeu au hasard parmi ceux qui correspondent à vos choix.'});
+Object.assign(I18N.de, {surprise:'Überrasch mich', surprising:'Wähle aus…', surpriseBar:'Zufällig für dich ausgewählt', surpriseAgain:'🎲 Noch eins', surpriseErr:'Hat nicht geklappt, nochmal versuchen', surpriseHint:'„Überrasch mich“ wählt ein zufälliges Spiel aus denen, die zu deiner Auswahl passen.'});
+Object.assign(I18N.it, {surprise:'Sorprendimi', surprising:'Scelgo…', surpriseBar:'Scelto a caso per te', surpriseAgain:'🎲 Un altro', surpriseErr:'Non riuscito, riprova', surpriseHint:'«Sorprendimi» sceglie un gioco a caso tra quelli che corrispondono alle tue scelte.'});

@@ -348,6 +348,7 @@ async function load(id) {
   </div>`;
   nextCover();
   initMedia();
+  if (id === surpriseId) R.insertAdjacentHTML('afterbegin', `<div class="sbar"><span>🎲 ${esc(t('surpriseBar'))}</span><button type="button" class="sbtn" data-surprise="again">${esc(t('surpriseAgain'))}</button></div>`);
 
   // La página ya existe: las partes que estaban esperando pueden pintarse
   last.openPage();
@@ -1014,7 +1015,9 @@ function recForm(p) {
       <fieldset><legend><b>4</b> ${esc(t('recQGenre'))}</legend><p class="muted">${esc(t('recUpTo3'))}</p>
         <div class="rchips">${REC_GENRES.map(([k]) => chip('genre', k, t('recG_' + k), a.genres.includes(k), 'checkbox')).join('')}</div></fieldset>
       <p class="rmsg" id="recMsg" role="alert"></p>
-      <button type="submit" class="rgo">${esc(t('recGo'))}</button>
+      <div class="rbtns"><button type="submit" class="rgo">${esc(t('recGo'))}</button>
+        <button type="button" class="sbtn big" data-surprise="form">🎲 ${esc(t('surprise'))}</button></div>
+      <p class="muted">${esc(t('surpriseHint'))}</p>
     </form></section>`;
   const f = $('recForm');
   // Máximo 3 géneros: al marcar el cuarto se desmarca el más antiguo
@@ -1187,6 +1190,69 @@ async function recPrices(my) {
   }));
 }
 
+/* ---------- Sorpréndeme: un juego al azar ---------- */
+// Sin filtros: grupo de juegos conocidos (con artículo en 24+ Wikipedias), guardado una semana.
+// Desde el cuestionario: al azar entre los que cumplen lo que ya se marcó.
+let surpriseId = '', surpriseP = null, poolP = null;
+const weekKey = () => 'wfg-pool-' + Math.floor(Date.now() / (7 * DAY));
+function surprisePool() {
+  try { const c = JSON.parse(store.get(weekKey()) || 'null'); if (c?.length) return Promise.resolve(c); } catch {}
+  return poolP ||= getJSON('https://query.wikidata.org/sparql?format=json&query=' + encodeURIComponent(
+    'SELECT ?g WHERE { ?g wdt:P31 wd:Q7889; wikibase:sitelinks ?sl. FILTER(?sl >= 24) } LIMIT 3000')).then(j => {
+    const list = [...new Set(j.results.bindings.map(b => b.g.value.split('/').pop()))];
+    try { Object.keys(localStorage).filter(k => k.startsWith('wfg-pool-')).forEach(k => localStorage.removeItem(k)); } catch {}
+    store.set(weekKey(), JSON.stringify(list));
+    return list;
+  }).catch(e => { poolP = null; throw e; });
+}
+async function surprise(p, btn) {
+  const label = btn?.innerHTML;
+  if (btn) { btn.disabled = true; btn.textContent = t('surprising'); }
+  try {
+    let list;
+    if (p && (p.plats.length || p.genres.length)) {
+      const q = {plats: p.plats.length ? p.plats : REC_PLATS.map(x => x[0]), genres: p.genres, mode: p.mode, kind: p.kind};
+      for (let relax = q.genres.length ? 0 : 3; relax < 4 && !(list?.length >= 3); relax++) {
+        const j = await getJSON('https://query.wikidata.org/sparql?format=json&query=' + encodeURIComponent(recQuery(q, relax).replace('LIMIT 24', 'LIMIT 80')));
+        list = j.results.bindings.map(b => b.g.value.split('/').pop());
+      }
+    } else list = await surprisePool();
+    if (!list?.length) throw new Error('none');
+    // No repetir los últimos 15 que salieron
+    const recent = (() => { try { return JSON.parse(store.get('wfg-recent') || '[]'); } catch { return []; } })();
+    const fresh = list.filter(id => !recent.includes(id));
+    const bag = (fresh.length ? fresh : list).slice();
+    let id = '';
+    // Se descartan expansiones y juegos que aún no salen
+    for (let i = 0; i < 6 && bag.length; i++) {
+      const cand = bag.splice(Math.floor(Math.random() * bag.length), 1)[0];
+      const d = await wd({action:'wbgetentities', ids: cand, props:'claims'}).catch(() => null);
+      const e = d?.entities?.[cand]; if (!e?.claims) continue;
+      const rel = release(e);
+      if (ids(e, 'P8646').length || ids(e, 'P31').includes('Q209163') || !rel || rel.date > new Date()) continue;
+      id = cand; break;
+    }
+    if (!id) throw new Error('none');
+    store.set('wfg-recent', JSON.stringify([id, ...recent].slice(0, 15)));
+    surpriseId = id; surpriseP = p || null;
+    location.hash = 'game-' + id;
+  } catch {
+    if (btn) { btn.textContent = t('surpriseErr'); setTimeout(() => { btn.innerHTML = label; btn.disabled = false; }, 2500); }
+    return;
+  }
+  if (btn) { btn.innerHTML = label; btn.disabled = false; }
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-surprise]'); if (!b) return;
+  e.preventDefault();
+  const f = $('recForm');
+  if (b.dataset.surprise === 'form' && f) {
+    const val = n => [...f.querySelectorAll(`input[name=${n}]:checked`)].map(x => x.value);
+    return surprise({plats: val('plat'), genres: val('genre'), mode: val('mode')[0] || 'any', kind: val('kind')[0] || 'any'}, b);
+  }
+  surprise(b.dataset.surprise === 'again' ? surpriseP : null, b);
+});
+
 /* ---------- Rutas ---------- */
 function route() {
   const m = location.hash.match(/^#game-(Q\d+)$/);
@@ -1198,6 +1264,7 @@ function route() {
   $('result').hidden = true; $('result').innerHTML = '';
   $('hero').hidden = false; $('rails').hidden = false; $('miniForm').hidden = true;
   loadRails();
+  setTimeout(() => surprisePool().catch(() => {}), 3000);   // el grupo de "Sorpréndeme" se prepara en segundo plano
 }
 applyStatic();
 $('home').addEventListener('click', e => { e.preventDefault(); history.pushState(null, '', location.pathname); route(); $('q').focus(); });
