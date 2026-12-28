@@ -222,6 +222,14 @@ const FAMS = [
   ['famMobile', 'mob', /android|ios|ipados|iphone|mobile/]
 ];
 const famOf = txt => FAMS.find(f => f[2].test(txt)) || ['famOther', '', null];
+// Género corto: «videojuego de rol de acción» → «Rol de acción», «dark fantasy video game» → «Dark fantasy»
+const shortGenre = g => {
+  const v = g.replace(/^(video ?juego|jogo eletrônico|jeu vidéo|videogioco|videospiel|computerspiel)s? (de |d'|di )?/i, '')
+             .replace(/\s*(video ?game|game|videojuego|computerspiel|videospiel)s?$/i, '').trim() || g;
+  return v.charAt(0).toUpperCase() + v.slice(1);
+};
+// Propiedades de Wikidata de clasificación por edad
+const RATING = [['P852','ESRB'], ['P908','PEGI'], ['P853','CERO'], ['P914','USK'], ['P3216','ClassInd']];
 const famName = f => f.startsWith('fam') ? t(f) : f;
 
 /* ---------- Carga de un juego ---------- */
@@ -239,11 +247,11 @@ async function load(id) {
     e = d.entities[id];
     if (!e || e.missing !== undefined) throw new Error('missing');
     // Mientras llegan los nombres de plataformas y géneros, ya se piden historia, portada, reseñas y precios
-    const Lp = labels(['P400','P404','P178','P123','P136'].flatMap(p => ids(e, p)));
+    const Lp = labels(['P400','P404','P178','P123','P136', ...RATING.map(r => r[0])].flatMap(p => ids(e, p)));
     let ready; last.ready = new Promise(r => ready = r); last.openPage = ready;
     let pd; last.pricesDone = new Promise(r => pd = r); last.pricesOk = pd;
     last.ent = e; last.steam = first(e, 'P1733'); last.title = name(e); last.enTitle = lbl(e,'en') || lbl(e,'mul') || last.title;
-    loadStory(e, my); loadWikiCover(e, my); loadReviews(e, my); loadPrices(my);
+    loadStory(e, my); loadWikiCover(e, my); loadShots(e, my); loadReviews(e, my); loadPrices(my);
     gfnList ||= gfnIndex(); gfnList.catch(() => { gfnList = null; });
     wd({action:'query', list:'search', srsearch:'haswbstatement:P8646=' + e.id, srlimit:50}).catch(() => {}); // la reutiliza la tarjeta de DLC
     L = await Lp;
@@ -260,7 +268,18 @@ async function load(id) {
   const steam = first(e, 'P1733'), gog = first(e, 'P2725');
   const title = name(e), enTitle = lbl(e,'en') || lbl(e,'mul') || title;
   const rel = release(e);
-  const dev = ids(e,'P178').map(lname), pub = ids(e,'P123').map(lname).filter(p => !dev.includes(p));
+  const dev = ids(e,'P178').map(lname), pubAll = [...new Set(ids(e,'P123').map(lname))];
+  // Clasificación por edad: un chip por valor y sistema (algunos juegos tienen uno distinto por plataforma).
+  // Texto corto con la etiqueta «mul»/inglesa (p. ej. «PEGI 16», «D»); la etiqueta en el idioma elegido va en el globo de ayuda.
+  const rates = RATING.flatMap(([p, sys]) => {
+    const seen = new Set();
+    return ids(e, p).flatMap(q => {
+      const v = (lbl(L[q], 'mul') || lbl(L[q], 'en') || lname(q)).replace(/\s*\(.*\)$/, '');
+      if (!v || seen.has(v)) return [];
+      seen.add(v);
+      return [{txt: v.toUpperCase().startsWith(sys.toUpperCase()) ? v : `${sys} ${v}`, title: `${sys}: ${lname(q)}`}];
+    });
+  });
   document.title = title + ' · Waiting for game';
   Object.assign(last, {ent:e, L, title, enTitle, plats, has, steam, gog});
 
@@ -310,29 +329,30 @@ async function load(id) {
   <div class="top">
     <div class="media" id="media">
       <div class="stack">
-        <div class="mcard back" data-k="vid" id="mVid" role="button" tabindex="0" aria-label="${esc(t('vidShow'))}">${trailer
-          ? `<img src="https://i.ytimg.com/vi/${esc(trailer.id)}/hqdefault.jpg" alt=""><span class="play" aria-hidden="true">▶</span>`
-          : `<div class="novid"><span class="play" aria-hidden="true">▶</span><p>${esc(t('vidNone'))}</p><a href="https://www.youtube.com/results?search_query=${encodeURIComponent(enTitle + ' launch trailer')}" target="_blank" rel="noopener">${esc(t('vidSearch'))}</a></div>`}</div>
-        <div class="mcard front" data-k="img" id="cover" role="button" tabindex="0" aria-label="${esc(t('imgShow'))}"><div class="ph"><b>${esc(title)}</b>${rel?.y ? `<span>${rel.y}</span>` : ''}</div></div>
-      </div>
-      <div class="mtabs" role="tablist">
-        <button role="tab" data-k="img" aria-selected="true">${esc(t('tabImg'))}</button>
-        <button role="tab" data-k="vid" aria-selected="false">▶ ${esc(t('tabVid'))}</button>
+        <div class="mcard front" id="cover"><div class="ph"><b>${esc(title)}</b>${rel?.y ? `<span>${rel.y}</span>` : ''}</div></div>
       </div>
     </div>
     <div>
       <h2>${esc(title)}</h2>
-      ${(last.upcoming = relFuture(rel), releaseBlock(rel))}
-      <p class="meta">${[dev.join(', '), pub.length ? t('publishes', pub.join(', ')) : ''].filter(Boolean).map(esc).join(' · ')}</p>
-      <ul class="tags">${ids(e,'P136').map(q => `<li>${esc(lname(q))}</li>`).join('')}</ul>
+      ${ids(e,'P136').length ? `<div class="genres"><span class="g-lbl">${esc(t('genresLbl'))}</span>${ids(e,'P136').map(q => `<span class="g-pill">${esc(shortGenre(lname(q)))}</span>`).join('')}</div>` : ''}
       <div class="status no" id="status"><i></i><span>${esc(t('checking'))}</span></div>
+      ${Object.keys(groups).length ? `<div class="plat-top"><h4>${esc(t('platforms'))}</h4><div class="chips">${Object.entries(groups).map(([f,g]) =>
+        g.items.map(i => `<span class="chip ${g.cls}" title="${esc(famName(f))}">${esc(i)}</span>`).join('')).join('')}</div></div>` : ''}
     </div>
   </div>
+  <section class="shots" id="shots" hidden></section>
   <div class="grid">
     <article class="card story wide" id="story"><h3>${esc(t('story'))}</h3><div class="skel"></div><div class="skel"></div><div class="skel" style="width:60%"></div></article>
     <article class="card" id="reviews"><h3>${esc(t('reviews'))}</h3><div class="skel"></div><div class="skel"></div><div class="skel"></div></article>
-    <article class="card"><h3>${esc(t('platforms'))}</h3>
-      ${Object.keys(groups).length ? Object.entries(groups).map(([f,g]) => `<div class="fam"><h4>${esc(famName(f))}</h4><div class="chips">${g.items.map(i => `<span class="chip ${g.cls}">${esc(i)}</span>`).join('')}</div></div>`).join('') : `<p class="muted">${esc(t('noPlatforms'))}</p>`}
+    <article class="card facts"><h3>${esc(t('facts'))}</h3>
+      ${(last.upcoming = relFuture(rel), releaseBlock(rel))}
+      <ul class="rows">
+        <li><span>${esc(t('fDev'))}</span><span>${esc(dev.join(', ') || '—')}</span></li>
+        <li><span>${esc(t('fPub'))}</span><span>${esc(pubAll.join(', ') || '—')}</span></li>
+        <li class="f-rate"><span>${esc(t('fRate'))}</span>${rates.length
+          ? `<span class="rchips">${rates.map(r => `<span class="chip rt" title="${esc(r.title)}">${esc(r.txt)}</span>`).join('')}</span>`
+          : `<span class="muted">${esc(t('fRateNone'))}</span>`}</li>
+      </ul>
     </article>
     <article class="card"><h3>${esc(t('compat'))}</h3>
       <ul class="rows">${compat.map(([a,b,c]) => `<li><span>${esc(a)}</span><span class="${c}">${esc(b)}</span></li>`).join('')}</ul>
@@ -347,7 +367,6 @@ async function load(id) {
     <article class="card wide" id="prices"><h3>${esc(t('prices'))}</h3><div class="skel"></div><div class="skel"></div><div class="skel"></div></article>
   </div>`;
   nextCover();
-  initMedia();
   if (id === surpriseId) R.insertAdjacentHTML('afterbegin', `<div class="sbar"><span>🎲 ${esc(t('surpriseBar'))}</span><button type="button" class="sbtn" data-surprise="again">${esc(t('surpriseAgain'))}</button></div>`);
 
   // La página ya existe: las partes que estaban esperando pueden pintarse
@@ -587,34 +606,6 @@ function nextCover() {
 }
 // La imagen de Wikipedia llega después: entra justo detrás de Steam en la cola
 function setCover(src) { const q = last.coverQ ||= []; q.splice(q[0]?.startsWith('steamcmd:') ? 1 : 0, 0, src); if (!last.coverBusy) nextCover(); }
-function showMedia(k) {
-  const img = $('cover'), vid = $('mVid'); if (!img || !vid) return;
-  const toVid = k === 'vid';
-  img.classList.toggle('front', !toVid); img.classList.toggle('back', toVid);
-  vid.classList.toggle('front', toVid); vid.classList.toggle('back', !toVid);
-  img.setAttribute('aria-label', t(toVid ? 'imgShow' : 'tabImg')); vid.setAttribute('aria-label', t(toVid ? 'tabVid' : 'vidShow'));
-  document.querySelectorAll('.mtabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.k === k));
-  const fr = vid.querySelector('iframe');
-  if (toVid && last.trailer && !fr) {
-    const f = document.createElement('iframe');
-    f.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(last.trailer.id)}?autoplay=1&rel=0`;
-    f.title = last.trailer.title || t('playTrailer'); f.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen'; f.allowFullscreen = true;
-    vid.append(f);
-  } else if (!toVid && fr) fr.remove(); // al volver a la portada, el vídeo se detiene
-}
-function initMedia() {
-  const m = $('media'); if (!m) return;
-  m.addEventListener('click', e => {
-    if (e.target.closest('a, iframe')) return;
-    const b = e.target.closest('.mtabs button'); if (b) return showMedia(b.dataset.k);
-    const card = e.target.closest('.mcard.back'); if (card) showMedia(card.dataset.k);
-  });
-  m.addEventListener('keydown', e => {
-    const card = e.target.closest?.('.mcard.back');
-    if (card && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); showMedia(card.dataset.k); }
-  });
-}
-
 // Carátula de la ficha de Wikipedia (inglés primero: casi siempre tiene la portada oficial del juego)
 async function loadWikiCover(e, my) {
   const src = await findWikiCover(e, my);
@@ -634,6 +625,157 @@ async function findWikiCover(e, my) {
       if (src) return src;
     } catch {}
   }
+}
+
+/* ---------- Multimedia: tráiler + capturas (carrusel + visor) ---------- */
+// Fuentes con CORS y sin clave: capturas en HD de Microsoft Store (ID de Wikidata P5885) y PlayStation Store (P5944/P5971), las del artículo de Wikipedia (imágenes no libres, en
+// horizontal y que no sean la carátula). El tráiler de YouTube va primero y se reproduce dentro del visor.
+async function wikiShots(e) {
+  const out = [], seen = new Set();
+  for (const wl of [...new Set(['en', lang])]) {
+    const wt = e.sitelinks?.[wl + 'wiki']?.title; if (!wt) continue;
+    try {
+      const base = {format:'json', origin:'*', maxage:3600, smaxage:3600, redirects:1};
+      const [im, pi] = await Promise.all([
+        getJSON(`https://${wl}.wikipedia.org/w/api.php?` + new URLSearchParams({...base, action:'query', generator:'images', titles:wt, gimlimit:50,
+          prop:'imageinfo', iiprop:'url|size|mime|extmetadata', iiextmetadatafilter:'NonFree', iiurlwidth:1280})),
+        getJSON(`https://${wl}.wikipedia.org/w/api.php?` + new URLSearchParams({...base, action:'query', prop:'pageimages', piprop:'name', titles:wt}))
+      ]);
+      const cover = Object.values(pi.query?.pages || {})[0]?.pageimage;
+      for (const pg of Object.values(im.query?.pages || {})) {
+        const ii = pg.imageinfo?.[0]; if (!ii) continue;
+        const file = pg.title.replace(/^[^:]+:/, ''), key = file.toLowerCase();
+        const r = ii.width / ii.height;
+        const nonFree = /true/i.test(ii.extmetadata?.NonFree?.value || '');
+        if (seen.has(key) || !/jpe?g|png|webp|gif/.test(ii.mime) || ii.width < 280 || r < 1.2 || r > 2.6) continue;
+        if (file.replace(/ /g, '_') === cover || /logo|icon|cover|box ?art|poster|wordmark|map\b|chart|graph|sales/i.test(file)) continue;
+        if (!nonFree && !/screen|gameplay|captura/i.test(file)) continue; // las fotos libres suelen ser de personas o eventos
+        seen.add(key);
+        out.push({src: ii.thumburl || ii.url, full: ii.thumburl || ii.url, w: Math.min(ii.width, 1280), link: ii.descriptionurl, from: 'Wikipedia'});
+      }
+    } catch {}
+    if (out.length) break;
+  }
+  return out;
+}
+async function msShots(e) {
+  const idsMs = claims(e, 'P5885').filter(v => typeof v === 'string').map(x => String(x).toUpperCase()).filter(x => /^[0-9A-Z]{12}$/.test(x)).slice(0, 3);
+  if (!idsMs.length) return [];
+  try {
+    const d = await getJSON('https://displaycatalog.mp.microsoft.com/v7.0/products?' + new URLSearchParams({bigIds: idsMs.join(','), market: 'US', languages: 'en-us,neutral'}));
+    const best = (d.Products || []).map(p => (p.LocalizedProperties?.[0]?.Images || []).filter(i => i.ImagePurpose === 'Screenshot'))
+      .sort((a, b) => b.length - a.length)[0] || [];
+    return best.map(i => {
+      const u = (i.Uri.startsWith('//') ? 'https:' : '') + i.Uri;
+      return {src: u + '?w=480', full: u + '?w=1600', w: Math.min(i.Width || 1600, 1600), link: `https://www.xbox.com/games/store/x/${encodeURIComponent(idsMs[0])}`, from: 'Microsoft Store'};
+    });
+  } catch { return []; }
+}
+// PlayStation Store: la API pública «chihiro» da las capturas del producto. La región sale del prefijo del ID.
+const PS_REG = {UP:'US/en', EP:'GB/en', JP:'JP/ja', HP:'HK/en'};
+async function psShots(e) {
+  const list = [...claims(e, 'P5944'), ...claims(e, 'P5971')].filter(v => typeof v === 'string' && PS_REG[v.slice(0, 2)]).slice(0, 3);
+  for (const id of list) {
+    try {
+      const d = await getJSON(`https://store.playstation.com/store/api/chihiro/00_09_000/container/${PS_REG[id.slice(0, 2)]}/999/${encodeURIComponent(id)}`);
+      const sh = (d.mediaList?.screenshots || []).map(x => x.url).filter(u => /^https:\/\//.test(u));
+      if (sh.length) return sh.map(u => ({src: u, full: u, w: 1920, link: `https://store.playstation.com/product/${encodeURIComponent(id)}`, from: 'PlayStation Store'}));
+    } catch {}
+  }
+  return [];
+}
+async function loadShots(e, my) {
+  const tr = pickTrailer(e);
+  const [ms, ps, wiki] = await Promise.all([msShots(e), psShots(e), wikiShots(e)]);
+  const vid = tr ? [{yt: tr.id, src: `https://i.ytimg.com/vi/${encodeURIComponent(tr.id)}/maxresdefault.jpg`, alt: `https://i.ytimg.com/vi/${encodeURIComponent(tr.id)}/hqdefault.jpg`,
+    title: tr.title, link: `https://www.youtube.com/watch?v=${encodeURIComponent(tr.id)}`, from: 'YouTube'}] : [];
+  const list = [...vid, ...ms, ...ps, ...wiki].slice(0, 16);
+  await last.ready;
+  if (my !== seq) return;
+  const box = $('shots'); if (!box) return;
+  last.shots = list;
+  const search = `https://www.youtube.com/results?search_query=${encodeURIComponent((last.enTitle || last.title) + ' launch trailer')}`;
+  box.innerHTML = `<div class="shots-h"><h3>${esc(t('shots'))}${list.length ? ` <span>${list.length}</span>` : ''}</h3>
+      <div class="rail-nav"><button type="button" data-dir="-1" aria-label="${esc(t('shotPrev'))}">‹</button><button type="button" data-dir="1" aria-label="${esc(t('shotNext'))}">›</button></div></div>
+    <div class="shots-track">${list.map((s, i) => s.yt
+      ? `<button type="button" class="shot vid" data-i="${i}" aria-label="${esc(t('playTrailer'))}">
+          <img src="${esc(s.src)}" alt="" onerror="if(this.src!==${esc(JSON.stringify(s.alt))})this.src=${esc(JSON.stringify(s.alt))}" onload="if(this.naturalWidth<200&&this.src!==${esc(JSON.stringify(s.alt))})this.src=${esc(JSON.stringify(s.alt))}">
+          <i class="play" aria-hidden="true">▶</i><em>${esc(t('tabVid'))}</em></button>`
+      : `<button type="button" class="shot" data-i="${i}" aria-label="${esc(t('shotOpen', i + 1, list.length))}">
+          <img src="${esc(s.src)}" alt="" loading="lazy" onerror="this.closest('.shot').remove()"></button>`).join('')}
+      ${vid.length ? '' : `<a class="shot nov" href="${esc(search)}" target="_blank" rel="noopener"><i class="play" aria-hidden="true">▶</i><b>${esc(t('vidNone'))}</b><u>${esc(t('vidSearch'))}</u></a>`}</div>`;
+  box.hidden = false;
+  const track = box.querySelector('.shots-track'), [prev, next] = box.querySelectorAll('.rail-nav button');
+  const upd = () => { prev.disabled = track.scrollLeft < 4; next.disabled = track.scrollLeft + track.clientWidth >= track.scrollWidth - 4; };
+  box.querySelectorAll('.rail-nav button').forEach(b => b.onclick = () => track.scrollBy({left: +b.dataset.dir * track.clientWidth * .85, behavior: 'smooth'}));
+  track.addEventListener('scroll', upd, {passive: true}); upd(); setTimeout(upd, 400);
+  track.addEventListener('click', ev => { const b = ev.target.closest('.shot'); if (b) openViewer(+b.dataset.i, b); });
+}
+// Visor a pantalla completa: flechas, teclado (← → Esc), deslizar en el celular y contador
+let viewer, vIdx = 0, vBack = null;
+function openViewer(i, from) {
+  if (!viewer) {
+    viewer = document.createElement('div');
+    viewer.className = 'viewer'; viewer.hidden = true;
+    viewer.setAttribute('role', 'dialog'); viewer.setAttribute('aria-modal', 'true');
+    viewer.innerHTML = `<button type="button" class="v-x"></button>
+      <button type="button" class="v-nav v-prev">‹</button>
+      <figure><div class="v-media"><img alt=""></div><figcaption><span class="v-n"></span><a target="_blank" rel="noopener"></a></figcaption></figure>
+      <button type="button" class="v-nav v-next">›</button>`;
+    document.body.append(viewer);
+    viewer.addEventListener('click', ev => {
+      if (ev.target.closest('.v-prev')) return showShot(vIdx - 1);
+      if (ev.target.closest('.v-next')) return showShot(vIdx + 1);
+      if (ev.target.closest('.v-x') || ev.target === viewer) closeViewer();
+    });
+    document.addEventListener('keydown', ev => {
+      if (viewer.hidden) return;
+      if (ev.key === 'Escape') closeViewer();
+      else if (ev.key === 'ArrowLeft') showShot(vIdx - 1);
+      else if (ev.key === 'ArrowRight') showShot(vIdx + 1);
+    });
+    let x0 = null;
+    viewer.addEventListener('pointerdown', ev => { if (ev.pointerType !== 'mouse') x0 = ev.clientX; });
+    viewer.addEventListener('pointerup', ev => {
+      if (x0 === null) return; const dx = ev.clientX - x0; x0 = null;
+      if (Math.abs(dx) > 50) showShot(vIdx + (dx < 0 ? 1 : -1));
+    });
+  }
+  viewer.querySelector('.v-x').setAttribute('aria-label', t('shotClose')); viewer.querySelector('.v-x').textContent = '✕';
+  viewer.querySelector('.v-prev').setAttribute('aria-label', t('shotPrev'));
+  viewer.querySelector('.v-next').setAttribute('aria-label', t('shotNext'));
+  viewer.setAttribute('aria-label', t('shots'));
+  vBack = from || null;
+  viewer.hidden = false; document.body.classList.add('noscroll');
+  showShot(i);
+  viewer.querySelector('.v-x').focus();
+}
+function showShot(i) {
+  const list = last.shots || []; if (!list.length) return;
+  vIdx = (i + list.length) % list.length;
+  const s = list[vIdx], img = viewer.querySelector('img');
+  viewer.querySelector('.v-media iframe')?.remove(); // al cambiar de elemento, el vídeo se detiene
+  viewer.classList.toggle('is-vid', !!s.yt);
+  img.style.width = '';
+  if (s.yt) {
+    img.removeAttribute('src');
+    const f = document.createElement('iframe');
+    f.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(s.yt)}?autoplay=1&rel=0`;
+    f.title = s.title || t('playTrailer'); f.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen'; f.allowFullscreen = true;
+    viewer.querySelector('.v-media').append(f);
+  } else {
+    img.onload = () => { img.style.width = `min(${Math.round(img.naturalWidth * 2)}px, 100%)`; }; // las capturas pequeñas se amplían hasta 2×, no más
+    img.src = s.full;
+  }
+  viewer.querySelector('.v-n').textContent = t('shotN', vIdx + 1, list.length);
+  const a = viewer.querySelector('figcaption a'); a.href = s.link || s.full; a.textContent = s.from;
+  viewer.querySelectorAll('.v-nav').forEach(b => b.hidden = list.length < 2);
+}
+function closeViewer() {
+  viewer.hidden = true; document.body.classList.remove('noscroll');
+  viewer.querySelector('img').removeAttribute('src');
+  viewer.querySelector('.v-media iframe')?.remove();
+  vBack?.focus?.();
 }
 
 /* ---------- Historia (Wikipedia) ---------- */
