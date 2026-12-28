@@ -5,11 +5,31 @@ const $ = id => document.getElementById(id);
 // Enlaces que vienen de datos externos (Wikidata, APIs): solo http/https; cualquier otro esquema (javascript:, data:…) se descarta
 const safeUrl = u => { try { const x = new URL(String(u)); return /^https?:$/.test(x.protocol) ? x.href : ''; } catch { return ''; } };
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// Fallos pasajeros (límite de peticiones, servidor saturado, red móvil inestable): hasta 2 reintentos con espera creciente.
+// El servicio de consultas de Wikidata responde 429/403 cuando muchas personas comparten la misma IP (datos móviles).
+const RETRY = new Set([403, 408, 429, 500, 502, 503, 504]);
+async function fetchRetry(url, tries = 3) {
+  for (let i = 1; ; i++) {
+    let r; const t0 = Date.now();
+    try { r = await fetch(url); }
+    catch (err) { if (i >= tries) throw err; await new Promise(ok => setTimeout(ok, 1500 * i)); continue; }
+    if (r.ok) return r.json();
+    const retryable = RETRY.has(r.status) && (r.status !== 403 || url.startsWith('https://query.wikidata.org/'));
+    if (!retryable || i >= tries || Date.now() - t0 > 20000) throw new Error(r.status + ' ' + url);
+    const ra = +r.headers.get('Retry-After');
+    await new Promise(ok => setTimeout(ok, Math.min(ra > 0 ? ra * 1000 : 1500 * i * i, 8000)));
+  }
+}
+// Pantalla de error con «Reintentar»: distingue «no hay resultados» de «no se pudo consultar»
+const failBox = (err, noneKey) => err?.message === 'none'
+  ? `<p class="err">${esc(t(noneKey))}</p>`
+  : `<div class="err net-fail"><p>${esc(t('netFail'))}</p><button type="button" class="btn" data-retry>${esc(t('retry'))}</button></div>`;
+document.addEventListener('click', e => { if (e.target.closest('[data-retry]')) route(); });
 // Las respuestas se guardan en memoria: volver a un juego ya visto o repetir una consulta es instantáneo
 const memo = new Map();
 const getJSON = url => {
   if (memo.has(url)) return memo.get(url);
-  const p = fetch(url).then(r => { if (!r.ok) throw new Error(r.status + ' ' + url); return r.json(); });
+  const p = fetchRetry(url);
   p.catch(() => memo.delete(url));
   if (memo.size > 400) memo.delete(memo.keys().next().value);
   memo.set(url, p); return p;
@@ -1222,6 +1242,18 @@ const recQuery = (p, relax) => {
     FILTER NOT EXISTS { ?g wdt:P31 wd:Q209163 }
   } ORDER BY DESC(?sl) LIMIT 24`;
 };
+// Juegos que cumplen las respuestas, ordenados por popularidad. Con varios géneros, Wikidata tarda más de 60 s en la
+// consulta combinada y la corta (error 500): se lanza una consulta por género en paralelo (1–2 s cada una) y se juntan.
+async function recRows(p, relax, limit = 24) {
+  const sparql = q => getJSON('https://query.wikidata.org/sparql?format=json&query=' + encodeURIComponent(recQuery(q, relax).replace('LIMIT 24', 'LIMIT ' + limit)))
+    .then(j => j.results.bindings.map(b => ({id: b.g.value.split('/').pop(), sl: +b.sl.value})));
+  if (relax >= 3 || p.genres.length < 2) return sparql(p);
+  const res = await Promise.allSettled(p.genres.map(g => sparql({...p, genres: [g]})));
+  if (res.every(r => r.status === 'rejected')) throw res[0].reason;
+  const best = new Map();
+  for (const r of res) if (r.status === 'fulfilled') for (const x of r.value) best.set(x.id, Math.max(best.get(x.id) || 0, x.sl));
+  return [...best].map(([id, sl]) => ({id, sl})).sort((a, b) => b.sl - a.sl).slice(0, limit);
+}
 // Nota de la crítica (0-100) a partir de Metacritic/OpenCritic en Wikidata
 function criticScore(e) {
   const list = (e.claims?.P444 || []).filter(c => c.rank !== 'deprecated').map(c => {
@@ -1248,8 +1280,7 @@ async function recResults(p) {
     for (; relax < 4; relax++) {
       if (relax === 1 && p.kind === 'any') continue;
       if (relax === 2 && p.mode === 'any') continue;
-      const j = await getJSON('https://query.wikidata.org/sparql?format=json&query=' + encodeURIComponent(recQuery(p, relax)));
-      rows = j.results.bindings.map(b => ({id: b.g.value.split('/').pop(), sl: +b.sl.value}));
+      rows = await recRows(p, relax);
       if (rows.length >= 5) break;
     }
     if (my !== seq) return;
@@ -1280,9 +1311,9 @@ async function recResults(p) {
       <p class="muted rsrc">${esc(t('recSrc'))}</p></section>`;
     wireRImgs(R);
     recPrices(my);
-  } catch {
+  } catch (err) {
     if (my !== seq) return;
-    R.innerHTML = `<section class="rec">${head}<p class="err">${esc(t('recNone'))}</p></section>`;
+    R.innerHTML = `<section class="rec">${head}${failBox(err, 'recNone')}</section>`;
   }
 }
 // Tarjetas horizontales de juego (recomendador y pantalla de género): portada, nota, plataformas, géneros, modos y precio.
@@ -1387,8 +1418,7 @@ async function surprise(p, btn) {
     if (p && (p.plats.length || p.genres.length)) {
       const q = {plats: p.plats.length ? p.plats : REC_PLATS.map(x => x[0]), genres: p.genres, mode: p.mode, kind: p.kind};
       for (let relax = q.genres.length ? 0 : 3; relax < 4 && !(list?.length >= 3); relax++) {
-        const j = await getJSON('https://query.wikidata.org/sparql?format=json&query=' + encodeURIComponent(recQuery(q, relax).replace('LIMIT 24', 'LIMIT 80')));
-        list = j.results.bindings.map(b => b.g.value.split('/').pop());
+        list = (await recRows(q, relax, 80)).map(r => r.id);
       }
     } else list = await surprisePool();
     if (!list?.length) throw new Error('none');
@@ -1487,9 +1517,9 @@ async function exploreResults(kind, q) {
       recPrices(my);
     };
     await draw();
-  } catch {
+  } catch (err) {
     if (my !== seq) return;
-    R.innerHTML = `<section class="rec">${head}<p class="err">${esc(t('genreNone'))}</p></section>`;
+    R.innerHTML = `<section class="rec">${head}${failBox(err, 'genreNone')}</section>`;
   }
 }
 // «Volver»: regresa a la ficha anterior; si se entró directo por el enlace, va a la portada

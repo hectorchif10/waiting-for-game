@@ -215,6 +215,7 @@ details .dlcs{margin-top:8px}
 .sels{margin-left:auto;display:flex;gap:10px;flex-wrap:wrap}
 .sels .cur{margin-left:0}
 .cur select{max-width:200px}
+.sels .cur:nth-child(3) select{max-width:228px}
 @media(max-width:760px){.sels{gap:6px}.cur select{max-width:150px}}
 
 /* Carruseles de la portada */
@@ -519,3 +520,13 @@ html[data-theme=cb] a{text-decoration-thickness:2px}
 
 /* Selector de tema en la cabecera */
 .theme select{min-width:0}
+/* Error de conexión con botón Reintentar */
+.net-fail{display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center}
+.net-fail p{margin:0}
+/* Celular: tema e idioma en una fila y la divisa a todo lo ancho, para que se lea completa (p. ej. «MXN · peso mexicano») */
+@media(max-width:760px){
+  .sels{display:grid;grid-template-columns:1fr 1fr;flex-basis:100%;width:100%}
+  .sels .cur{min-width:0}
+  .sels .cur select{max-width:none;width:100%;min-width:0;text-overflow:ellipsis}
+  .sels .cur:nth-child(3){grid-column:1 / -1}
+}
