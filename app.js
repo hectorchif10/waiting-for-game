@@ -2,6 +2,8 @@
 // Fuentes: Wikidata + Wikipedia (ficha), CheapShark (precios PC), GeForce NOW (nube), open.er-api.com (divisas)
 {
 const $ = id => document.getElementById(id);
+// Enlaces que vienen de datos externos (Wikidata, APIs): solo http/https; cualquier otro esquema (javascript:, data:…) se descarta
+const safeUrl = u => { try { const x = new URL(String(u)); return /^https?:$/.test(x.protocol) ? x.href : ''; } catch { return ''; } };
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 // Las respuestas se guardan en memoria: volver a un juego ya visto o repetir una consulta es instantáneo
 const memo = new Map();
@@ -32,7 +34,9 @@ const steamHeader = id => getJSON(`https://api.steamcmd.net/v1/info/${encodeURIC
 const fitWhole = im => { const r = im.naturalWidth / im.naturalHeight; return r < 1.3 || r > 1.95; };
 
 /* ---------- Idioma ---------- */
-let lang = store.get('wfg-lang') || (LANGS.some(l => l[0] === navigator.language.slice(0,2)) ? navigator.language.slice(0,2) : 'es');
+// Lo guardado en el navegador se valida: un valor alterado o corrupto no debe romper la página
+const okLang = c => LANGS.some(l => l[0] === c);
+let lang = [store.get('wfg-lang'), navigator.language.slice(0,2)].find(okLang) || 'es';
 const t = (k, ...a) => { const v = I18N[lang]?.[k] ?? I18N.en[k] ?? k; return typeof v === 'function' ? v(...a) : v; };
 const WDL = () => [...new Set([lang, 'en', 'mul'])].join('|');   // idiomas pedidos a Wikidata
 $('lang').innerHTML = LANGS.map(([c,n]) => `<option value="${c}">${n}</option>`).join('');
@@ -73,7 +77,7 @@ const CURS = [
   ['GBP','en-gb'],['CAD','en-ca'],['JPY','ja-jp'],['GTQ','es-gt'],['CRC','es-cr'],['UYU','es-uy'],['DOP','es-do'],['BOB','es-bo']
 ];
 const REGION_CUR = {MX:'MXN',AR:'ARS',CO:'COP',CL:'CLP',PE:'PEN',BR:'BRL',GB:'GBP',CA:'CAD',JP:'JPY',GT:'GTQ',CR:'CRC',UY:'UYU',DO:'DOP',BO:'BOB',ES:'EUR',DE:'EUR',FR:'EUR',IT:'EUR',PT:'EUR'};
-let cur = store.get('wfg-cur') || REGION_CUR[(navigator.language.split('-')[1]||'').toUpperCase()] || 'USD';
+let cur = [store.get('wfg-cur'), REGION_CUR[(navigator.language.split('-')[1]||'').toUpperCase()]].find(c => CURS.some(x => x[0] === c)) || 'USD';
 let rates = {USD:1};
 const ratesReady = getJSON('https://open.er-api.com/v6/latest/USD').then(d => { rates = d.rates || rates; }).catch(() => {});
 function fillCurrencies() {
@@ -539,14 +543,14 @@ async function dlcInfo(d) {
   const links = [
     `<a href="#game-${esc(d.id)}">${esc(t('fullSheet'))}</a>`,
     url && `<a href="${esc(url)}" target="_blank" rel="noopener">Wikipedia${wl !== lang ? esc(t('inEnglish')) : ''}</a>`,
-    d.site && /^https?:\/\//.test(d.site) && `<a href="${esc(d.site)}" target="_blank" rel="noopener">${esc(t('officialSite'))}</a>`
+    safeUrl(d.site) && `<a href="${esc(safeUrl(d.site))}" target="_blank" rel="noopener">${esc(t('officialSite'))}</a>`
   ].filter(Boolean).join(' · ');
   return `<div class="dl-body${img ? '' : ' noimg'}">
-    ${img ? `<img src="${esc(img)}" data-alt="${esc(JSON.stringify(alt))}" alt="${esc(t('coverAlt', d.name))}" onerror="dlcImgFail(this)" onload="if(this.naturalWidth<130)dlcImgFail(this)">` : ''}
+    ${img ? `<img src="${esc(img)}" data-alt="${esc(JSON.stringify(alt))}" alt="${esc(t('coverAlt', d.name))}" data-imgfix="dlc">` : ''}
     <div>${when}${text.map(p => `<p>${esc(p)}</p>`).join('')}<p class="dl-links">${links}</p></div>
   </div>`;
 }
-window.dlcImgFail = async im => {
+const dlcImgFail = async im => {
   const alt = JSON.parse(im.dataset.alt || '[]');
   while (alt.length) {
     let s = alt.shift();
@@ -714,10 +718,10 @@ async function loadShots(e, my) {
       <div class="rail-nav"><button type="button" data-dir="-1" aria-label="${esc(t('shotPrev'))}">‹</button><button type="button" data-dir="1" aria-label="${esc(t('shotNext'))}">›</button></div></div>
     <div class="shots-track">${list.map((s, i) => s.yt
       ? `<button type="button" class="shot vid" data-i="${i}" aria-label="${esc(t('playTrailer'))}">
-          <img src="${esc(s.src)}" alt="" onerror="if(this.src!==${esc(JSON.stringify(s.alt))})this.src=${esc(JSON.stringify(s.alt))}" onload="if(this.naturalWidth<200&&this.src!==${esc(JSON.stringify(s.alt))})this.src=${esc(JSON.stringify(s.alt))}">
+          <img src="${esc(s.src)}" alt="" data-imgfix="yt" data-fb="${esc(s.alt)}">
           <i class="play" aria-hidden="true">▶</i><em>${esc(t('tabVid'))}</em></button>`
       : `<button type="button" class="shot" data-i="${i}" aria-label="${esc(t('shotOpen', i + 1, list.length))}">
-          <img src="${esc(s.src)}" alt="" loading="lazy" onerror="this.closest('.shot').remove()"></button>`).join('')}
+          <img src="${esc(s.src)}" alt="" loading="lazy" data-imgfix="shot"></button>`).join('')}
       ${vid.length ? '' : `<a class="shot nov" href="${esc(search)}" target="_blank" rel="noopener"><i class="play" aria-hidden="true">▶</i><b>${esc(t('vidNone'))}</b><u>${esc(t('vidSearch'))}</u></a>`}</div>`;
   box.hidden = false;
   const track = box.querySelector('.shots-track'), [prev, next] = box.querySelectorAll('.rail-nav button');
@@ -777,13 +781,14 @@ function showShot(i) {
     const f = document.createElement('iframe');
     f.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(s.yt)}?autoplay=1&rel=0`;
     f.title = s.title || t('playTrailer'); f.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen'; f.allowFullscreen = true;
+    f.referrerPolicy = 'strict-origin-when-cross-origin'; f.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation allow-popups');
     viewer.querySelector('.v-media').append(f);
   } else {
     img.onload = () => { img.style.width = `min(${Math.round(img.naturalWidth * 2)}px, 100%)`; }; // las capturas pequeñas se amplían hasta 2×, no más
     img.src = s.full;
   }
   viewer.querySelector('.v-n').textContent = t('shotN', vIdx + 1, list.length);
-  const a = viewer.querySelector('figcaption a'); a.href = s.link || s.full; a.textContent = s.from;
+  const a = viewer.querySelector('figcaption a'); a.href = safeUrl(s.link) || safeUrl(s.full) || '#'; a.textContent = s.from;
   viewer.querySelectorAll('.v-nav').forEach(b => b.hidden = list.length < 2);
 }
 function closeViewer() {
@@ -831,7 +836,7 @@ async function loadReviews(e, my) {
   try {
     const raw = (e.claims?.P444 || []).filter(c => c.rank !== 'deprecated').map(c => {
       const v = String(c.mainsnak?.datavalue?.value ?? '').trim(), m = v.match(/^([\d.,]+)\s*\/\s*([\d.,]+)$/);
-      const url = (c.references || []).flatMap(r => r.snaks?.P854 || []).map(s => s.datavalue?.value).find(Boolean);
+      const url = (c.references || []).flatMap(r => r.snaks?.P854 || []).map(s => safeUrl(s.datavalue?.value)).find(Boolean);
       return {v, s: m ? parseFloat(m[1].replace(',', '.')) / parseFloat(m[2].replace(',', '.')) * 100 : null,
         by: qv(c,'P447')?.id, how: qv(c,'P459')?.id, n: qv(c,'P7887') ? +qv(c,'P7887').amount : 0, plat: qv(c,'P400')?.id, url};
     }).filter(r => r.by && r.s != null && r.s <= 100);
@@ -1514,6 +1519,22 @@ async function loadSideGenres() {
     <button type="button" class="side-more">🎲 ${esc(t('sideMore'))}</button>`;
   box.querySelector('.side-more').onclick = loadSideGenres;
 }
+
+/* ---------- Imágenes con alternativa (sin JavaScript en línea) ---------- */
+// error/load no burbujean: se escuchan en fase de captura para todas las <img data-imgfix>
+document.addEventListener('error', e => {
+  const im = e.target; if (!(im instanceof HTMLImageElement) || !im.dataset.imgfix) return;
+  const k = im.dataset.imgfix;
+  if (k === 'dlc') dlcImgFail(im);
+  else if (k === 'yt' && im.dataset.fb && im.src !== im.dataset.fb) im.src = im.dataset.fb;
+  else if (k === 'shot') im.closest('.shot')?.remove();
+}, true);
+document.addEventListener('load', e => {
+  const im = e.target; if (!(im instanceof HTMLImageElement) || !im.dataset.imgfix) return;
+  const k = im.dataset.imgfix;
+  if (k === 'dlc' && im.naturalWidth < 130) dlcImgFail(im);
+  else if (k === 'yt' && im.naturalWidth < 200 && im.dataset.fb && im.src !== im.dataset.fb) im.src = im.dataset.fb;
+}, true);
 
 /* ---------- Rutas ---------- */
 function route() {

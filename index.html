@@ -8,6 +8,8 @@
 <link rel="icon" href="favicon-32.png?v=1" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png?v=1">
 <link rel="manifest" href="manifest.webmanifest">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' https: data:; connect-src 'self' https://www.wikidata.org https://query.wikidata.org https://*.wikipedia.org https://commons.wikimedia.org https://www.cheapshark.com https://static.nvidiagrid.net https://open.er-api.com https://api.steamcmd.net https://displaycatalog.mp.microsoft.com https://store.playstation.com; frame-src https://www.youtube-nocookie.com; media-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; manifest-src 'self'; worker-src 'none'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="theme-color" content="#101519">
 <meta name="description" content="Busca cualquier videojuego por su nombre y ve en tarjetas su historia, consolas, compatibilidad, modos de juego, juego en la nube, DLC, puntuaciones de la crítica y precios en tiendas digitales, en varios idiomas y divisas.">
 <link rel="preconnect" href="https://www.wikidata.org" crossorigin>
@@ -22,13 +24,13 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css?v=54">
-<script>try{var th=localStorage.getItem('wfg-theme');if(th&&th!=='dark')document.documentElement.dataset.theme=th}catch(e){}</script>
+<script src="theme.js?v=1"></script>
 </head>
 <body>
 <header class="bar">
   <a class="brand" href="#" id="home">Waiting<span>for</span>game</a>
   <form class="mini" id="miniForm" role="search" hidden>
-    <input id="miniQ" type="search" placeholder="Buscar otro juego" autocomplete="off" aria-label="Buscar otro juego" data-i18n-ph="searchOther" aria-autocomplete="list" aria-controls="miniSugs">
+    <input id="miniQ" type="search" maxlength="100" placeholder="Buscar otro juego" autocomplete="off" aria-label="Buscar otro juego" data-i18n-ph="searchOther" aria-autocomplete="list" aria-controls="miniSugs">
     <ul class="sugs" id="miniSugs" role="listbox" hidden></ul>
   </form>
   <div class="sels">
@@ -66,7 +68,7 @@
     </svg>
     <h1>What game are you waiting for?</h1>
     <form class="search" id="searchForm" role="search" autocomplete="off">
-      <input id="q" type="search" placeholder="Escribe el nombre del juego, p. ej. Elden Ring" aria-label="Nombre del juego" data-i18n-ph="searchPh" aria-autocomplete="list" aria-controls="sugs">
+      <input id="q" type="search" maxlength="100" placeholder="Escribe el nombre del juego, p. ej. Elden Ring" aria-label="Nombre del juego" data-i18n-ph="searchPh" aria-autocomplete="list" aria-controls="sugs">
       <button type="submit" data-i18n="searchBtn">Buscar</button>
       <ul class="sugs" id="sugs" role="listbox" hidden></ul>
     </form>
@@ -94,6 +96,6 @@
 </footer>
 
 <script src="i18n.js?v=40"></script>
-<script src="app.js?v=51"></script>
+<script src="app.js?v=52"></script>
 </body>
 </html>
