@@ -1,0 +1,31 @@
+#!/bin/sh
+# Antes de subir: comprueba que GitHub no tenga cambios que este equipo aún no tiene.
+# Así nunca se pisan ni se mezclan las subidas hechas desde otro equipo.
+# Se activa una vez por equipo con:  git config core.hooksPath .githooks
+
+remote="$1"
+z=0000000000000000000000000000000000000000
+
+git fetch --quiet "$remote" || {
+  echo "✗ No se pudo consultar GitHub. Revisa la conexión y vuelve a intentar." >&2
+  exit 1
+}
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+  [ "$local_sha" = "$z" ] && continue            # borrar una rama: no se revisa
+  branch=${remote_ref#refs/heads/}
+  theirs=$(git rev-parse --verify --quiet "refs/remotes/$remote/$branch") || continue  # rama nueva
+
+  if ! git merge-base --is-ancestor "$theirs" "$local_sha"; then
+    n=$(git rev-list --count "$local_sha..$theirs")
+    echo "" >&2
+    echo "✗ Push cancelado: GitHub tiene $n cambio(s) en '$branch' que este equipo no tiene:" >&2
+    git log --format='    %h  %ad  %s' --date=format:'%d/%m %H:%M' "$local_sha..$theirs" >&2
+    echo "" >&2
+    echo "  1) Trae esos cambios:   git pull --rebase" >&2
+    echo "  2) Abre la página y valida que todo funcione junto." >&2
+    echo "  3) Vuelve a hacer push." >&2
+    exit 1
+  fi
+done
+exit 0
