@@ -43,7 +43,22 @@ function applyStatic() {
   document.querySelectorAll('[data-i18n-ph]').forEach(el => { el.placeholder = t(el.dataset.i18nPh); el.setAttribute('aria-label', t(el.dataset.i18nPh)); });
   $('lang').setAttribute('aria-label', t('language')); $('currency').setAttribute('aria-label', t('currency'));
   fillCurrencies();
+  fillThemes();
 }
+// Tema: oscuro (predeterminado), claro o para daltonismo. Se aplica en <html data-theme> y se recuerda.
+const THEMES = ['dark', 'light', 'cb'];
+let theme = THEMES.includes(store.get('wfg-theme')) ? store.get('wfg-theme') : 'dark';
+function fillThemes() {
+  $('theme').innerHTML = THEMES.map(k => `<option value="${k}">${esc(t('theme_' + k))}</option>`).join('');
+  $('theme').value = theme; $('theme').setAttribute('aria-label', t('theme'));
+}
+function setTheme(k) {
+  theme = k; store.set('wfg-theme', k);
+  if (k === 'dark') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = k;
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content', getComputedStyle(document.documentElement).getPropertyValue('--bg').trim());
+}
+$('theme').addEventListener('change', e => setTheme(e.target.value));
+setTheme(theme);
 $('lang').addEventListener('change', e => {
   lang = e.target.value; store.set('wfg-lang', lang);
   applyStatic();
@@ -285,7 +300,7 @@ async function load(id) {
 
   // Agrupar plataformas
   const groups = {};
-  for (const p of plats) { const f = famOf(p.en + ' ' + p.es.toLowerCase()); (groups[f[0]] ||= {cls:f[1], items:[]}).items.push(p.es); }
+  for (const p of plats) { const f = famOf(p.en + ' ' + p.es.toLowerCase()); (groups[f[0]] ||= {cls:f[1], items:[]}).items.push({n: p.es, q: p.q}); }
 
   // Compatibilidad (reglas conocidas de retrocompatibilidad)
   const compat = [];
@@ -334,10 +349,10 @@ async function load(id) {
     </div>
     <div>
       <h2>${esc(title)}</h2>
-      ${ids(e,'P136').length ? `<div class="genres"><span class="g-lbl">${esc(t('genresLbl'))}</span>${ids(e,'P136').map(q => `<span class="g-pill">${esc(shortGenre(lname(q)))}</span>`).join('')}</div>` : ''}
+      ${ids(e,'P136').length ? `<div class="genres"><span class="g-lbl">${esc(t('genresLbl'))}</span>${ids(e,'P136').map(q => `<a class="g-pill" href="#genre-${esc(q)}" title="${esc(t('genreSee', shortGenre(lname(q))))}">${esc(shortGenre(lname(q)))}</a>`).join('')}</div>` : ''}
       <div class="status no" id="status"><i></i><span>${esc(t('checking'))}</span></div>
       ${Object.keys(groups).length ? `<div class="plat-top"><h4>${esc(t('platforms'))}</h4><div class="chips">${Object.entries(groups).map(([f,g]) =>
-        g.items.map(i => `<span class="chip ${g.cls}" title="${esc(famName(f))}">${esc(i)}</span>`).join('')).join('')}</div></div>` : ''}
+        g.items.map(i => `<a class="chip ${g.cls}" href="#plat-${esc(i.q)}" title="${esc(t('platSee', i.n))}">${esc(i.n)}</a>`).join('')).join('')}</div></div>` : ''}
     </div>
   </div>
   <section class="shots" id="shots" hidden></section>
@@ -1252,6 +1267,22 @@ async function recResults(p) {
     const pick = [], seen = new Set();
     for (const c of cands) { if (c.series.some(s => seen.has(s))) continue; c.series.forEach(s => seen.add(s)); pick.push(c); if (pick.length === 5) break; }
     for (const c of cands) { if (pick.length >= 5) break; if (!pick.includes(c)) pick.push(c); }
+    const cards = await rCards(pick, gq, pq, my);
+    if (cards == null) return;
+    R.innerHTML = `<section class="rec">${head}
+      ${relax > 0 ? `<p class="rnote">${esc(t('recRelaxed'))}</p>` : ''}
+      <div class="rlist">${cards}</div>
+      <p class="muted rsrc">${esc(t('recSrc'))}</p></section>`;
+    wireRImgs(R);
+    recPrices(my);
+  } catch {
+    if (my !== seq) return;
+    R.innerHTML = `<section class="rec">${head}<p class="err">${esc(t('recNone'))}</p></section>`;
+  }
+}
+// Tarjetas horizontales de juego (recomendador y pantalla de género): portada, nota, plataformas, géneros, modos y precio.
+// gq / pq: géneros y plataformas que se resaltan en la tarjeta.
+async function rCards(pick, gq, pq, my) {
     const L = await labels(pick.flatMap(c => [...ids(c.e, 'P400'), ...c.genres, ...c.modes, ...ids(c.e, 'P178').slice(0, 2)]));
     // Carátulas de Wikipedia en inglés en una sola consulta
     const wt = {}, withWiki = pick.filter(c => c.e.sitelinks?.enwiki);
@@ -1260,12 +1291,12 @@ async function recResults(p) {
       const alias = {}; for (const x of [...(r.query?.normalized || []), ...(r.query?.redirects || [])]) alias[x.to] = x.from;
       for (const pg of Object.values(r.query?.pages || {})) if (pg.thumbnail) { let k = pg.title; while (alias[k]) k = alias[k]; wt[k] = pg.thumbnail.source; }
     }
-    if (my !== seq) return;
+    if (my !== seq) return null;
     const en = q => (lbl(L[q], 'en') || lbl(L[q], 'mul') || '').toLowerCase();
     // Destacados para comparar
     const best = Math.max(...pick.map(c => c.score ?? -1));
     const newest = Math.max(...pick.map(c => c.rel ? +c.rel.date : 0));
-    const cards = pick.map((c, i) => {
+    return pick.map((c, i) => {
       const e = c.e, steam = first(e, 'P1733'), p18 = first(e, 'P18'), logo = first(e, 'P154');
       // La tarjeta es casi cuadrada: primero la carátula de Wikipedia (vertical), luego la cabecera de Steam,
       // la imagen de Commons y, como último recurso, el logotipo del juego
@@ -1273,9 +1304,11 @@ async function recResults(p) {
         p18 && `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(p18)}?width=500`,
         logo && `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(logo)}?width=500#logo`].filter(Boolean);
       const img = srcs.shift() || '';
-      const plats = [...new Map(ids(e, 'P400').map(q => [short({en: en(q), es: name(L[q])}), pq.has(q)])).entries()]
+      const pm = new Map();
+      for (const q of ids(e, 'P400')) { const n = short({en: en(q), es: name(L[q])}), o = pm.get(n); pm.set(n, {on: o?.on || pq.has(q), q: o?.q || q}); }
+      const plats = [...pm.entries()].map(([n, v]) => [n, v.on, v.q, famOf(en(v.q) + ' ' + name(L[v.q]).toLowerCase())[1]])
         .sort((a, b) => b[1] - a[1]).slice(0, 7);
-      const gens = c.genres.slice(0, 4).map(q => [name(L[q]), gq.has(q)]).filter(g => g[0]);
+      const gens = c.genres.slice(0, 4).map(q => [name(L[q]), gq.has(q), q]).filter(g => g[0]);
       const single = c.modes.includes('Q208850'), multi = c.modes.some(q => MULTI_Q.includes(q)), coop = c.modes.includes('Q1758804');
       const dev = ids(e, 'P178').slice(0, 2).map(q => name(L[q])).filter(Boolean).join(', ');
       const tags = [c.score != null && c.score === best && t('recBest'), c.rel && +c.rel.date === newest && pick.length > 1 && t('recNewest')].filter(Boolean);
@@ -1292,8 +1325,8 @@ async function recResults(p) {
           ${tags.length ? `<p class="rtags">${tags.map(x => `<span>${esc(x)}</span>`).join('')}</p>` : ''}
           ${(d => d && !(d.length < 40 && /\b(19|20)\d\d\b/.test(d)) ? `<p class="rdesc">${esc(d)}</p>` : '')(desc(e))}
           <dl class="rfacts">
-            <div><dt>${esc(t('recPlats'))}</dt><dd>${plats.map(([n, on]) => `<span class="rp${on ? ' on' : ''}">${esc(n)}</span>`).join('')}</dd></div>
-            <div><dt>${esc(t('recGenres'))}</dt><dd>${gens.map(([n, on]) => `<span class="rp${on ? ' on' : ''}">${esc(n)}</span>`).join('') || '–'}</dd></div>
+            <div><dt>${esc(t('recPlats'))}</dt><dd>${plats.map(([n, on, q, f]) => `<a class="rp${on ? ' on' : ''}${f ? ' pf-' + f : ''}" href="#plat-${esc(q)}">${esc(n)}</a>`).join('')}</dd></div>
+            <div><dt>${esc(t('recGenres'))}</dt><dd>${gens.map(([n, on, q]) => `<a class="rp${on ? ' on' : ''}" href="#genre-${esc(q)}">${esc(n)}</a>`).join('') || '–'}</dd></div>
             <div><dt>${esc(t('recModes'))}</dt><dd><ul class="rmodes">${yn(single, t('single'))}${yn(multi, t('multi'))}${yn(coop, t('coop'))}</ul></dd></div>
           </dl>
           <p class="rprice" data-steam="${esc(steam || '')}" data-title="${esc(lbl(e, 'en') || name(e))}"></p>
@@ -1301,10 +1334,9 @@ async function recResults(p) {
         </div>
       </article>`;
     }).join('');
-    R.innerHTML = `<section class="rec">${head}
-      ${relax > 0 ? `<p class="rnote">${esc(t('recRelaxed'))}</p>` : ''}
-      <div class="rlist">${cards}</div>
-      <p class="muted rsrc">${esc(t('recSrc'))}</p></section>`;
+}
+// Carátulas de las tarjetas: prueba las alternativas en orden hasta que una cargue
+function wireRImgs(R) {
     R.querySelectorAll('.rimg img').forEach(im => {
       const next = async () => {
         const alt = JSON.parse(im.dataset.alt || '[]');
@@ -1317,11 +1349,6 @@ async function recResults(p) {
       im.onload = ok; im.onerror = next;
       if (im.complete) { if (im.naturalWidth) ok(); else next(); }
     });
-    recPrices(my);
-  } catch {
-    if (my !== seq) return;
-    R.innerHTML = `<section class="rec">${head}<p class="err">${esc(t('recNone'))}</p></section>`;
-  }
 }
 // Mejor precio actual en tiendas de PC (CheapShark), cuando el juego está en Steam
 async function recPrices(my) {
@@ -1395,10 +1422,105 @@ document.addEventListener('click', e => {
   surprise(b.dataset.surprise === 'again' ? surpriseP : null, b);
 });
 
+/* ---------- Explorar por género (#genre-Q…) o por consola (#plat-Q…): 10 juegos al azar entre los más conocidos ---------- */
+// Consolas de la portada (familia → clase de color de los chips)
+const EXPLORE_PLATS = [
+  ['ps', [['Q63184502','PS5'], ['Q5014725','PS4'], ['Q10683','PS3'], ['Q10680','PS2'], ['Q10677','PlayStation'], ['Q170325','PSP'], ['Q188808','PS Vita']]],
+  ['xb', [['Q98973368','Xbox Series X|S'], ['Q13361286','Xbox One'], ['Q48263','Xbox 360'], ['Q132020','Xbox']]],
+  ['nin', [['Q122761124','Switch 2'], ['Q19610114','Switch'], ['Q56942','Wii U'], ['Q8079','Wii'], ['Q203597','3DS'], ['Q170323','DS'],
+    ['Q182172','GameCube'], ['Q184839','Nintendo 64'], ['Q183259','Super Nintendo'], ['Q172742','NES'], ['Q188642','Game Boy Advance'], ['Q186437','Game Boy']]],
+  ['pc', [['Q1406','PC (Windows)'], ['Q14116','Mac'], ['Q388','Linux']]],
+  ['mob', [['Q94','Android'], ['Q48493','iOS']]]
+];
+const famCls = q => (EXPLORE_PLATS.find(([, list]) => list.some(x => x[0] === q)) || [''])[0];
+const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
+async function exploreResults(kind, q) {
+  const R = showRecView(), my = seq;
+  const L0 = await labels([q]).catch(() => ({}));
+  if (my !== seq) return;
+  const known = EXPLORE_PLATS.flatMap(x => x[1]).find(x => x[0] === q);
+  const title = kind === 'genre' ? shortGenre(name(L0[q]) || q) : (known?.[1] || name(L0[q]) || q);
+  document.title = `${title} · Waiting for game`;
+  const head = `<div class="rec-h"><div><p class="g-kicker ${kind === 'plat' ? 'k-' + famCls(q) : ''}">${esc(t(kind === 'genre' ? 'genresLbl' : 'platLbl'))}</p><h2>${esc(title)}</h2>
+      <p class="muted">${esc(t('exploreSub'))}</p></div>
+      <div class="rec-btns"><button type="button" class="btn" data-shuffle hidden>🎲 ${esc(t('exploreAgain'))}</button>
+      <button type="button" class="btn" data-back>${esc(t('genreBack'))}</button></div></div>`;
+  R.innerHTML = `<section class="rec">${head}<div class="loading"><div class="spin"></div>${esc(t('recLoading'))}</div></section>`;
+  try {
+    // Juegos base ya lanzados con ese género o en esa consola; se toman los 60 más conocidos (enlaces de Wikipedia)
+    const j = await getJSON('https://query.wikidata.org/sparql?format=json&query=' + encodeURIComponent(`SELECT DISTINCT ?g ?sl WHERE {
+      ?g wdt:${kind === 'genre' ? 'P136' : 'P400'} wd:${q}; wdt:P31 wd:Q7889; wikibase:sitelinks ?sl.
+      ?g wdt:P577 ?rel. FILTER(?rel <= NOW())
+      FILTER NOT EXISTS { ?g wdt:P8646 [] }
+      FILTER NOT EXISTS { ?g wdt:P31 wd:Q209163 }
+    } ORDER BY DESC(?sl) LIMIT 60`));
+    if (my !== seq) return;
+    const rows = j.results.bindings.map(b => ({id: b.g.value.split('/').pop(), sl: +b.sl.value}));
+    if (!rows.length) throw new Error('none');
+    const ents = {};
+    for (let i = 0; i < rows.length; i += 50) // wbgetentities acepta 50 por consulta
+      Object.assign(ents, (await wd({action:'wbgetentities', ids: rows.slice(i, i + 50).map(r => r.id).join('|'), props:'labels|descriptions|claims|sitelinks', languages: WDL()})).entities);
+    if (my !== seq) return;
+    const pool = rows.map(r => {
+      const e = ents[r.id]; if (!e?.claims) return null;
+      return {e, sl: r.sl, score: criticScore(e), modes: ids(e, 'P404'), genres: ids(e, 'P136'), series: ids(e, 'P179'), rel: release(e)};
+    }).filter(Boolean);
+    let shown = new Set();
+    const draw = async () => {
+      // Al azar, sin repetir los de la tanda anterior si se puede, y como mucho un juego por saga
+      const fresh = shuffle(pool.filter(c => !shown.has(c.e.id))), rest = shuffle(pool.filter(c => shown.has(c.e.id)));
+      const pick = [], seen = new Set();
+      for (const c of [...fresh, ...rest]) { if (c.series.some(x => seen.has(x))) continue; c.series.forEach(x => seen.add(x)); pick.push(c); if (pick.length === 10) break; }
+      for (const c of [...fresh, ...rest]) { if (pick.length >= 10) break; if (!pick.includes(c)) pick.push(c); }
+      shown = new Set(pick.map(c => c.e.id));
+      const cards = await rCards(pick, kind === 'genre' ? new Set([q]) : new Set(), kind === 'plat' ? new Set([q]) : new Set(), my);
+      if (cards == null || my !== seq) return;
+      R.innerHTML = `<section class="rec">${head}<div class="rlist">${cards}</div><p class="muted rsrc">${esc(t('recSrc'))}</p></section>`;
+      const sh = R.querySelector('[data-shuffle]'); sh.hidden = pool.length <= 10;
+      sh.onclick = () => { sh.disabled = true; scrollTo({top: 0, behavior: 'smooth'}); draw(); };
+      wireRImgs(R);
+      recPrices(my);
+    };
+    await draw();
+  } catch {
+    if (my !== seq) return;
+    R.innerHTML = `<section class="rec">${head}<p class="err">${esc(t('genreNone'))}</p></section>`;
+  }
+}
+// «Volver»: regresa a la ficha anterior; si se entró directo por el enlace, va a la portada
+document.addEventListener('click', e => {
+  if (!e.target.closest('[data-back]')) return;
+  if (history.length > 1) history.back(); else location.hash = '';
+});
+
+/* ---------- Portada: paneles laterales para explorar por consola (izquierda) y por género (derecha) ---------- */
+const SIDE_GENRES = [...new Set(REC_GENRES.flatMap(g => g[1]))];
+function loadSidePlats() {
+  const box = $('sidePlats'); if (!box) return;
+  const famLbl = {ps: 'PlayStation', xb: 'Xbox', nin: 'Nintendo', pc: 'PC', mob: t('famMobile')};
+  box.innerHTML = `<h3>${esc(t('sidePlats'))}</h3><p class="muted">${esc(t('sideSub'))}</p>
+    ${EXPLORE_PLATS.map(([f, list]) => `<div class="side-g"><h4>${esc(famLbl[f])}</h4><div class="chips">${list.map(([q, n]) =>
+      `<a class="chip ${f}" href="#plat-${q}" title="${esc(t('platSee', n))}">${esc(n)}</a>`).join('')}</div></div>`).join('')}`;
+}
+async function loadSideGenres() {
+  const box = $('sideGenres'); if (!box) return;
+  const L = await labels(SIDE_GENRES).catch(() => ({}));
+  // Géneros al azar; se quitan los nombres repetidos tras acortarlos
+  const seenN = new Set();
+  const list = shuffle(SIDE_GENRES).map(q => [q, shortGenre(name(L[q]) || '')])
+    .filter(([, n]) => n && n.length < 28 && !seenN.has(n.toLowerCase()) && seenN.add(n.toLowerCase())).slice(0, 14);
+  box.innerHTML = `<h3>${esc(t('sideGenres'))}</h3><p class="muted">${esc(t('sideSub'))}</p>
+    <div class="chips">${list.map(([q, n]) => `<a class="g-pill" href="#genre-${q}" title="${esc(t('genreSee', n))}">${esc(n)}</a>`).join('')}</div>
+    <button type="button" class="side-more">🎲 ${esc(t('sideMore'))}</button>`;
+  box.querySelector('.side-more').onclick = loadSideGenres;
+}
+
 /* ---------- Rutas ---------- */
 function route() {
   const m = location.hash.match(/^#game-(Q\d+)$/);
   if (m) return load(m[1]);
+  const x = location.hash.match(/^#(genre|plat)-(Q\d+)$/);
+  if (x) return exploreResults(x[1], x[2]);
   const rec = recParse(location.hash);
   if (rec) return rec.done && rec.plats.length && rec.genres.length ? recResults(rec) : recForm(rec);
   seq++;
@@ -1406,6 +1528,7 @@ function route() {
   $('result').hidden = true; $('result').innerHTML = '';
   $('hero').hidden = false; $('rails').hidden = false; $('miniForm').hidden = true;
   loadRails();
+  loadSidePlats(); loadSideGenres();
   setTimeout(() => surprisePool().catch(() => {}), 3000);   // el grupo de "Sorpréndeme" se prepara en segundo plano
 }
 applyStatic();
