@@ -529,4 +529,5 @@ html[data-theme=cb] a{text-decoration-thickness:2px}
   .sels .cur{min-width:0}
   .sels .cur select{max-width:none;width:100%;min-width:0;text-overflow:ellipsis}
   .sels .cur:nth-child(3){grid-column:1 / -1}
+  .sels .cur:nth-child(3) select{max-width:none}
 }
