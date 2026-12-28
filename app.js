@@ -1165,7 +1165,8 @@ const REC_GENRES = [
   ['party', ['Q7888616', 'Q584105', 'Q2632782']]
 ];
 const REC_MODES = ['any', 'single', 'multi', 'coop'];
-const REC_KINDS = ['any', 'new', 'top', 'classic'];
+// La nota de la crítica no decide: no hay opción «Aclamados» (muchos juegos no tienen nota en Wikidata y quedarían fuera)
+const REC_KINDS = ['any', 'new', 'classic'];
 const MULTI_Q = ['Q6895044', 'Q1758804', 'Q719798', 'Q61005756', 'Q3297989'];
 const recParse = h => {
   const m = h.match(/^#rec(?:\/([\w,]*)\/([\w,]*)\/(\w+)\/(\w+))?$/); if (!m) return null;
@@ -1220,18 +1221,20 @@ function recForm(p) {
   });
   if (my !== seq) return;
 }
+// Fragmentos SPARQL de modo de juego y época (los usan el recomendador y los filtros de consola/género)
+const modeClause = m => ({
+  single: '?g wdt:P404 wd:Q208850.',
+  multi: `?g wdt:P404 ?md. VALUES ?md { ${MULTI_Q.map(q => 'wd:' + q).join(' ')} }`,
+  coop: '?g wdt:P404 wd:Q1758804.'}[m] || '');
+const kindClause = k => { const y = new Date().getFullYear(); return {
+  new: `?g wdt:P577 ?d. FILTER(?d >= "${y - 3}-01-01T00:00:00Z"^^xsd:dateTime && ?d <= NOW())`,
+  classic: `FILTER NOT EXISTS { ?g wdt:P577 ?d0 FILTER(?d0 >= "${y - 12}-01-01T00:00:00Z"^^xsd:dateTime) }`,
+  top: '?g wdt:P444 [].'}[k] || ''; };
 const recQuery = (p, relax) => {
   const pv = p.plats.flatMap(k => REC_PLATS.find(x => x[0] === k)[2]).map(q => 'wd:' + q).join(' ');
   const gv = [...new Set(p.genres.flatMap(k => REC_GENRES.find(x => x[0] === k)[1]))].map(q => 'wd:' + q).join(' ');
-  const mode = relax >= 2 ? '' : {
-    single: '?g wdt:P404 wd:Q208850.',
-    multi: `?g wdt:P404 ?md. VALUES ?md { ${MULTI_Q.map(q => 'wd:' + q).join(' ')} }`,
-    coop: '?g wdt:P404 wd:Q1758804.', any: ''}[p.mode];
-  const y = new Date().getFullYear();
-  const kind = relax >= 1 ? '' : {
-    new: `?g wdt:P577 ?d. FILTER(?d >= "${y - 3}-01-01T00:00:00Z"^^xsd:dateTime && ?d <= NOW())`,
-    classic: `FILTER NOT EXISTS { ?g wdt:P577 ?d0 FILTER(?d0 >= "${y - 12}-01-01T00:00:00Z"^^xsd:dateTime) }`,
-    top: '?g wdt:P444 [].', any: ''}[p.kind];
+  const mode = relax >= 2 ? '' : modeClause(p.mode);
+  const kind = relax >= 1 ? '' : kindClause(p.kind);
   // Ya salidos: fuera los anunciados sin fecha o con fecha futura
   return `SELECT DISTINCT ?g ?sl WHERE {
     VALUES ?p { ${pv} } ${relax >= 3 ? '' : `VALUES ?ge { ${gv} } ?g wdt:P136 ?ge.`}
@@ -1294,9 +1297,8 @@ async function recResults(p) {
       const e = d.entities[r.id]; if (!e?.claims) return null;
       const score = criticScore(e), modes = ids(e, 'P404'), genres = ids(e, 'P136');
       const gm = genres.filter(q => gq.has(q)).length;
-      // Popularidad (enlaces de Wikipedia) + crítica + cuántos géneros elegidos cumple
-      const rank = p.kind === 'top' ? (score ?? 0) * 2 + r.sl / maxSl * 40
-        : r.sl / maxSl * 100 + (score ? (score - 70) * 1.2 : 0) + gm * 8;
+      // Popularidad (enlaces de Wikipedia) + cuántos géneros elegidos cumple; la nota solo se muestra, no ordena
+      const rank = r.sl / maxSl * 100 + gm * 8;
       return {e, sl: r.sl, score, modes, genres, rank, series: ids(e, 'P179'), rel: release(e)};
     }).filter(Boolean).sort((a, b) => b.rank - a.rank);
     // Variedad: como mucho un juego por saga
@@ -1469,57 +1471,156 @@ const EXPLORE_PLATS = [
 ];
 const famCls = q => (EXPLORE_PLATS.find(([, list]) => list.some(x => x[0] === q)) || [''])[0];
 const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
-async function exploreResults(kind, q) {
-  const R = showRecView(), my = seq;
+// Filtros de la pantalla de consola/género. Van en la dirección (#plat-Q…/g=rpg&k=new…) para poder compartirla;
+// cada valor se valida contra una lista cerrada y el texto se limita a 100 caracteres.
+const XF_KINDS = ['any', 'new', 'classic'], XF_MODES = ['any', 'single', 'multi', 'coop'], XF_ORDER = ['rand', 'pop', 'score', 'new'];
+function xfParse(str) {
+  const u = new URLSearchParams(str || ''), one = (k, list) => list.includes(u.get(k)) ? u.get(k) : list[0];
+  return {
+    g: REC_GENRES.some(x => x[0] === u.get('g')) ? u.get('g') : '',
+    p: REC_PLATS.some(x => x[0] === u.get('p')) ? u.get('p') : '',
+    k: one('k', XF_KINDS), m: one('m', XF_MODES), o: one('o', XF_ORDER),
+    s: (u.get('s') || '').replace(/\s+/g, ' ').trim().slice(0, 100)
+  };
+}
+function xfHash(kind, q, f) {
+  const u = new URLSearchParams();
+  if (kind === 'plat' && f.g) u.set('g', f.g);
+  if (kind === 'genre' && f.p) u.set('p', f.p);
+  if (f.k !== 'any') u.set('k', f.k);
+  if (f.m !== 'any') u.set('m', f.m);
+  if (f.o !== 'rand') u.set('o', f.o);
+  if (f.s) u.set('s', f.s);
+  const qs = u.toString();
+  return `#${kind}-${q}${qs ? '/' + qs : ''}`;
+}
+// Cambiar un filtro reemplaza la dirección (así «Volver» sigue llevando a la pantalla anterior) y vuelve a buscar
+function xfApply(form) {
+  const fd = new FormData(form), [kind, q] = form.dataset.xf.split('-');
+  const f = xfParse(new URLSearchParams([...fd].map(([k, v]) => [k, String(v)])).toString());
+  history.replaceState(null, '', xfHash(kind, q, f));
+  route();
+}
+document.addEventListener('submit', e => { const f = e.target.closest('form[data-xf]'); if (!f) return; e.preventDefault(); xfApply(f); });
+document.addEventListener('change', e => { const f = e.target.closest('form[data-xf]'); if (f && e.target.tagName === 'SELECT') xfApply(f); });
+document.addEventListener('input', e => {
+  const f = e.target.closest('form[data-xf]'); if (!f || e.target.name !== 's') return;
+  const sel = f.querySelector('select[required]');
+  f.querySelectorAll('[data-dep]').forEach(x => { x.disabled = !(sel?.value || e.target.value.trim()); });
+});
+
+async function exploreResults(kind, q, fstr) {
+  const R = showRecView(), my = seq, f = xfParse(fstr);
+  // Para filtrar hace falta el género (o la consola, en una pantalla de género) o un título: con todo en «Cualquiera»
+  // sería lo mismo que los 10 al azar. Sin eso, el resto de filtros se ignora.
+  const need = kind === 'plat' ? 'g' : 'p', ready = !!(f[need] || f.s);
+  if (!ready) Object.assign(f, {k: 'any', m: 'any', o: 'rand'});
+  const filtered = !!(f.g || f.p || f.k !== 'any' || f.m !== 'any' || f.s);
   const L0 = await labels([q]).catch(() => ({}));
   if (my !== seq) return;
   const known = EXPLORE_PLATS.flatMap(x => x[1]).find(x => x[0] === q);
   const title = kind === 'genre' ? shortGenre(name(L0[q]) || q) : (known?.[1] || name(L0[q]) || q);
   document.title = `${title} · Waiting for game`;
-  const head = `<div class="rec-h"><div><p class="g-kicker ${kind === 'plat' ? 'k-' + famCls(q) : ''}">${esc(t(kind === 'genre' ? 'genresLbl' : 'platLbl'))}</p><h2>${esc(title)}</h2>
-      <p class="muted">${esc(t('exploreSub'))}</p></div>
-      <div class="rec-btns"><button type="button" class="btn" data-shuffle hidden>🎲 ${esc(t('exploreAgain'))}</button>
-      <button type="button" class="btn" data-back>${esc(t('genreBack'))}</button></div></div>`;
-  R.innerHTML = `<section class="rec">${head}<div class="loading"><div class="spin"></div>${esc(t('recLoading'))}</div></section>`;
+  const opt = (list, cur) => list.map(([v, txt]) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(txt)}</option>`).join('');
+  // 2º selector: en una consola se elige el género; en un género, la consola
+  // Obligatorio: sin opción «Todos»; mientras no se elija, se resalta y los demás selectores quedan desactivados
+  const pickTxt = t(kind === 'plat' ? 'xfPickGenre' : 'xfPickPlat');
+  const ph = f[need] ? '' : `<option value="" selected disabled>${esc(pickTxt)}</option>`;
+  const second = kind === 'plat'
+    ? `<label class="${f.g ? '' : 'xf-need'}"><span>${esc(t('xfGenre'))} *</span><select name="g" required>${ph}${opt(REC_GENRES.map(([k]) => [k, t('recG_' + k)]), f.g)}</select></label>`
+    : `<label class="${f.p ? '' : 'xf-need'}"><span>${esc(t('xfPlat'))} *</span><select name="p" required>${ph}${opt(REC_PLATS.map(([k, n]) => [k, n]), f.p)}</select></label>`;
+  const dis = ready ? '' : ' disabled';
+  const form = `<form class="xf" data-xf="${esc(kind + '-' + q)}" role="search" novalidate>
+      <label class="xf-s"><span>${esc(t('xfSearch', title))}</span><span class="xf-in"><input type="search" name="s" maxlength="100" autocomplete="off" value="${esc(f.s)}" placeholder="${esc(t('xfPh'))}"><button type="submit" class="btn">${esc(t('xfGo'))}</button></span></label>
+      ${second}
+      <label><span>${esc(t('xfKind'))}</span><select name="k" data-dep${dis}>${opt(XF_KINDS.map(k => [k, t('recK_' + k)]), f.k)}</select></label>
+      <label><span>${esc(t('xfMode'))}</span><select name="m" data-dep${dis}>${opt(XF_MODES.map(k => [k, t('recM_' + k)]), f.m)}</select></label>
+      <label><span>${esc(t('xfOrder'))}</span><select name="o" data-dep${dis}>${opt(XF_ORDER.map(k => [k, t('xfO_' + k)]), f.o)}</select></label>
+      ${ready ? '' : `<p class="xf-hint">${esc(t('xfHint', pickTxt))}</p>`}
+      ${filtered ? `<a class="xf-clear" href="#${esc(kind + '-' + q)}">${esc(t('xfClear'))}</a>` : ''}
+    </form>`;
+  const head = (sub, btn) => `<div class="rec-h"><div><p class="g-kicker ${kind === 'plat' ? 'k-' + famCls(q) : ''}">${esc(t(kind === 'genre' ? 'genresLbl' : 'platLbl'))}</p><h2>${esc(title)}</h2>
+      <p class="muted">${esc(sub)}</p></div>
+      <div class="rec-btns"><button type="button" class="btn" data-shuffle hidden>${btn}</button>
+      <button type="button" class="btn" data-back>${esc(t('genreBack'))}</button></div></div>${form}`;
+  R.innerHTML = `<section class="rec">${head(t('exploreSub'), '')}<div class="loading"><div class="spin"></div>${esc(t('recLoading'))}</div></section>`;
+  const prop = kind === 'genre' ? 'P136' : 'P400';
+  const gq = f.g ? REC_GENRES.find(x => x[0] === f.g)[1] : [], pq = f.p ? REC_PLATS.find(x => x[0] === f.p)[2] : [];
   try {
-    // Juegos base ya lanzados con ese género o en esa consola; se toman los 60 más conocidos (enlaces de Wikipedia)
-    const j = await getJSON('https://query.wikidata.org/sparql?format=json&query=' + encodeURIComponent(`SELECT DISTINCT ?g ?sl WHERE {
-      ?g wdt:${kind === 'genre' ? 'P136' : 'P400'} wd:${q}; wdt:P31 wd:Q7889; wikibase:sitelinks ?sl.
-      ?g wdt:P577 ?rel. FILTER(?rel <= NOW())
-      FILTER NOT EXISTS { ?g wdt:P8646 [] }
-      FILTER NOT EXISTS { ?g wdt:P31 wd:Q209163 }
-    } ORDER BY DESC(?sl) LIMIT 60`));
+    let rows;
+    if (f.s) {
+      // Búsqueda por título dentro de esta consola/género: el buscador de Wikidata con filtros por propiedad (haswbstatement)
+      const or = (pr, list) => list.length ? ` haswbstatement:${list.map(x => `${pr}=${x}`).join('|')}` : '';
+      const mq = f.m === 'single' ? ['Q208850'] : f.m === 'coop' ? ['Q1758804'] : f.m === 'multi' ? MULTI_Q : [];
+      const r = await wd({action:'query', list:'search', srnamespace:0, srlimit:50,
+        srsearch: `${f.s} haswbstatement:P31=Q7889 haswbstatement:${prop}=${q}${or('P136', gq)}${or('P400', pq)}${or('P404', mq)}`});
+      rows = (r.query?.search || []).map(x => ({id: x.title})).filter(x => /^Q\d+$/.test(x.id));
+    } else {
+      // Juegos base ya lanzados; los 60 más conocidos (enlaces de Wikipedia) o, con «Más recientes», los últimos en salir
+      const j = await getJSON('https://query.wikidata.org/sparql?format=json&query=' + encodeURIComponent(`SELECT DISTINCT ?g ?sl WHERE {
+        ?g wdt:${prop} wd:${q}; wdt:P31 wd:Q7889; wikibase:sitelinks ?sl.
+        ${gq.length ? `VALUES ?ge { ${gq.map(x => 'wd:' + x).join(' ')} } ?g wdt:P136 ?ge.` : ''}
+        ${pq.length ? `VALUES ?pp { ${pq.map(x => 'wd:' + x).join(' ')} } ?g wdt:P400 ?pp.` : ''}
+        ${modeClause(f.m)} ${kindClause(f.k)}
+        ?g wdt:P577 ?rel. FILTER(?rel <= NOW())
+        ${f.o === 'new' ? 'FILTER(?sl >= 5)' : ''}
+        FILTER NOT EXISTS { ?g wdt:P8646 [] }
+        FILTER NOT EXISTS { ?g wdt:P31 wd:Q209163 }
+      } ORDER BY ${f.o === 'new' ? 'DESC(?rel)' : 'DESC(?sl)'} LIMIT ${f.o === 'new' ? 120 : 60}`));
+      rows = [...new Map(j.results.bindings.map(b => [b.g.value.split('/').pop(), 1])).keys()].slice(0, 60).map(id => ({id}));
+    }
     if (my !== seq) return;
-    const rows = j.results.bindings.map(b => ({id: b.g.value.split('/').pop(), sl: +b.sl.value}));
     if (!rows.length) throw new Error('none');
     const ents = {};
     for (let i = 0; i < rows.length; i += 50) // wbgetentities acepta 50 por consulta
       Object.assign(ents, (await wd({action:'wbgetentities', ids: rows.slice(i, i + 50).map(r => r.id).join('|'), props:'labels|descriptions|claims|sitelinks', languages: WDL()})).entities);
     if (my !== seq) return;
-    const pool = rows.map(r => {
+    const y = new Date().getFullYear();
+    let pool = rows.map(r => {
       const e = ents[r.id]; if (!e?.claims) return null;
-      return {e, sl: r.sl, score: criticScore(e), modes: ids(e, 'P404'), genres: ids(e, 'P136'), series: ids(e, 'P179'), rel: release(e)};
+      return {e, sl: Object.keys(e.sitelinks || {}).length, score: criticScore(e), modes: ids(e, 'P404'), genres: ids(e, 'P136'), series: ids(e, 'P179'), rel: release(e)};
     }).filter(Boolean);
-    let shown = new Set();
+    if (f.s) // en la búsqueda por texto la época y los DLC se filtran aquí
+      pool = pool.filter(c => !ids(c.e, 'P8646').length && !ids(c.e, 'P31').includes('Q209163') && (
+        f.k === 'new' ? c.rel && c.rel.date.getFullYear() >= y - 3 && c.rel.date <= new Date()
+        : f.k === 'classic' ? c.rel && c.rel.date.getFullYear() < y - 12
+        : true));
+    if (!pool.length) throw new Error('none');
+    const sorted = {pop: (a, b) => b.sl - a.sl, score: (a, b) => (b.score ?? -1) - (a.score ?? -1) || b.sl - a.sl,
+      new: (a, b) => (b.rel ? +b.rel.date : 0) - (a.rel ? +a.rel.date : 0)}[f.o];
+    if (sorted) pool.sort(sorted);
+    else if (f.s) pool.sort((a, b) => b.sl - a.sl); // texto + «al azar»: primero lo más conocido
+    const random = !sorted && !f.s;
+    const sub = filtered ? t('xfCount', pool.length, !f.s && rows.length >= 60) : t('exploreSub');
+    let shown = new Set(), page = 0;
     const draw = async () => {
-      // Al azar, sin repetir los de la tanda anterior si se puede, y como mucho un juego por saga
-      const fresh = shuffle(pool.filter(c => !shown.has(c.e.id))), rest = shuffle(pool.filter(c => shown.has(c.e.id)));
-      const pick = [], seen = new Set();
-      for (const c of [...fresh, ...rest]) { if (c.series.some(x => seen.has(x))) continue; c.series.forEach(x => seen.add(x)); pick.push(c); if (pick.length === 10) break; }
-      for (const c of [...fresh, ...rest]) { if (pick.length >= 10) break; if (!pick.includes(c)) pick.push(c); }
-      shown = new Set(pick.map(c => c.e.id));
-      const cards = await rCards(pick, kind === 'genre' ? new Set([q]) : new Set(), kind === 'plat' ? new Set([q]) : new Set(), my);
+      let pick;
+      if (random) {
+        // Al azar, sin repetir los de la tanda anterior si se puede, y como mucho un juego por saga
+        const fresh = shuffle(pool.filter(c => !shown.has(c.e.id))), rest = shuffle(pool.filter(c => shown.has(c.e.id)));
+        pick = []; const seen = new Set();
+        for (const c of [...fresh, ...rest]) { if (c.series.some(x => seen.has(x))) continue; c.series.forEach(x => seen.add(x)); pick.push(c); if (pick.length === 10) break; }
+        for (const c of [...fresh, ...rest]) { if (pick.length >= 10) break; if (!pick.includes(c)) pick.push(c); }
+        shown = new Set(pick.map(c => c.e.id));
+      } else {
+        // En orden: de 10 en 10 («Siguientes 10» vuelve al principio al acabar)
+        if (page * 10 >= pool.length) page = 0;
+        pick = pool.slice(page * 10, page * 10 + 10);
+      }
+      const hiG = kind === 'genre' ? new Set([q]) : new Set(gq), hiP = kind === 'plat' ? new Set([q]) : new Set(pq);
+      const cards = await rCards(pick, hiG, hiP, my);
       if (cards == null || my !== seq) return;
-      R.innerHTML = `<section class="rec">${head}<div class="rlist">${cards}</div><p class="muted rsrc">${esc(t('recSrc'))}</p></section>`;
+      const btn = random ? `🎲 ${esc(t('exploreAgain'))}` : `${esc(t('exploreNext'))} →`;
+      R.innerHTML = `<section class="rec">${head(sub, btn)}<div class="rlist">${cards}</div><p class="muted rsrc">${esc(t('recSrc'))}</p></section>`;
       const sh = R.querySelector('[data-shuffle]'); sh.hidden = pool.length <= 10;
-      sh.onclick = () => { sh.disabled = true; scrollTo({top: 0, behavior: 'smooth'}); draw(); };
+      sh.onclick = () => { sh.disabled = true; page++; scrollTo({top: 0, behavior: 'smooth'}); draw(); };
       wireRImgs(R);
       recPrices(my);
     };
     await draw();
   } catch (err) {
     if (my !== seq) return;
-    R.innerHTML = `<section class="rec">${head}${failBox(err, 'genreNone')}</section>`;
+    R.innerHTML = `<section class="rec">${head(t('exploreSub'), '')}${failBox(err, filtered ? 'xfNone' : 'genreNone')}</section>`;
   }
 }
 // «Volver»: regresa a la ficha anterior; si se entró directo por el enlace, va a la portada
@@ -1570,8 +1671,8 @@ document.addEventListener('load', e => {
 function route() {
   const m = location.hash.match(/^#game-(Q\d+)$/);
   if (m) return load(m[1]);
-  const x = location.hash.match(/^#(genre|plat)-(Q\d+)$/);
-  if (x) return exploreResults(x[1], x[2]);
+  const x = location.hash.match(/^#(genre|plat)-(Q\d+)(?:\/(.*))?$/);
+  if (x) return exploreResults(x[1], x[2], x[3]);
   const rec = recParse(location.hash);
   if (rec) return rec.done && rec.plats.length && rec.genres.length ? recResults(rec) : recForm(rec);
   seq++;
