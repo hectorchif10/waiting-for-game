@@ -161,6 +161,40 @@ function kindOf(e, en, enDesc, baseE) {
   if (ids(e, 'P4969').length) return {k:'kOrig', cls:'orig'};
   return null;
 }
+const STOPW = new Set(['the','of','and','a','an','to','in','de','la','el','los','las','del','y','en','le','les','des','der','die','das','il','lo','di','do','da']);
+const qWords = q => q.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/[^\p{L}\p{N}]+/u).filter(w => w && !STOPW.has(w));
+// Letras que se confunden al principio de una palabra (sobre todo al escribir de oído en español)
+const SWAP = [['b','p','v'], ['c','k','q','s','z'], ['g','j','h'], ['i','y']];
+const firstVariants = w => {
+  const out = new Set([w]);
+  if (w.length >= 4) {
+    for (const g of SWAP) if (g.includes(w[0])) g.forEach(c => out.add(c + w.slice(1)));
+    if (w[0] === 'h') out.add(w.slice(1)); else if (/[aeiou]/.test(w[0])) out.add('h' + w);
+  }
+  return [...out];
+};
+const lev = (a, b) => {
+  const m = a.length, n = b.length; if (!m || !n) return m || n;
+  let prev = Array.from({length: n + 1}, (_, j) => j);
+  for (let i = 1; i <= m; i++) {
+    const cur = [i];
+    for (let j = 1; j <= n; j++) cur[j] = Math.min(prev[j] + 1, cur[j-1] + 1, prev[j-1] + (a[i-1] === b[j-1] ? 0 : 1));
+    prev = cur;
+  }
+  return prev[n];
+};
+const wsim = (a, b) => 1 - lev(a, b) / Math.max(a.length, b.length);
+// Parecido entre lo escrito y el nombre (0-1): cuántas palabras del nombre aparecen, aunque sea mal escritas
+function nameMatch(q, names) {
+  const qw = qWords(q); let best = 0;
+  for (const n of names) {
+    const nw = qWords(n || ''); if (!nw.length || !qw.length) continue;
+    const hit = nw.map(w => Math.max(...qw.map(x => wsim(x, w)))).filter(v => v >= 0.65);
+    const cover = hit.length / nw.length, avg = hit.length ? hit.reduce((a, b) => a + b, 0) / hit.length : 0;
+    best = Math.max(best, cover * avg);
+  }
+  return best;
+}
 async function suggest(q) {
   const seq = ++sugSeq;
   q = q.trim();
@@ -175,6 +209,17 @@ async function suggest(q) {
       found = (s.query?.search || []).map(r => r.title); fuzzy = found.length > 0;
     }
   }
+  // Último intento: cualquiera de las palabras, con variantes de la primera letra ("pumpin" -> "bumpin", "jalo" -> "halo"),
+  // y luego se ordena por parecido real con el nombre del juego
+  let loose = false;
+  if (!found.length) {
+    const words = qWords(q);
+    if (words.length) {
+      const sr = words.flatMap(w => firstVariants(w).map(v => v.length >= 4 ? v + '~' : v)).join(' OR ');
+      s = await wd({action:'query', list:'search', srsearch:`${sr} ${BASE_ONLY}`, srlimit:40}).catch(() => null);
+      found = (s?.query?.search || []).map(r => r.title); fuzzy = loose = found.length > 0;
+    }
+  }
   if (!found.length) { if (seq === sugSeq) { sugItems = []; sugFuzzy = false; drawSugs(q); } return []; }
   const langs = [...new Set([lang, 'en', 'mul'])].join('|');
   const d = await wd({action:'wbgetentities', ids:found.join('|'), props:'labels|descriptions|sitelinks|claims', languages:langs});
@@ -182,9 +227,11 @@ async function suggest(q) {
   let items = found.map((id, i) => {
     const e = d.entities[id], n = name(e), nl = n.toLowerCase(), en = (lbl(e,'en')||lbl(e,'mul')||'').toLowerCase();
     const links = Object.keys(e.sitelinks || {}).length;
-    const score = links + (nl === ql || en === ql ? 500 : 0) + (nl.startsWith(ql) || en.startsWith(ql) ? 40 : 0) - i * 2;
-    return {id, e, name:n, en, year: release(e)?.y, desc: desc(e), enDesc: e.descriptions?.en?.value || '', score};
-  }).sort((a,b) => b.score - a.score);
+    const sim = loose ? nameMatch(q, [n, en]) : 1;
+    const score = links + (nl === ql || en === ql ? 500 : 0) + (nl.startsWith(ql) || en.startsWith(ql) ? 40 : 0) - i * 2 + (loose ? sim * 400 : 0);
+    return {id, e, name:n, en, year: release(e)?.y, desc: desc(e), enDesc: e.descriptions?.en?.value || '', score, sim};
+  }).filter(it => !loose || it.sim >= 0.45).sort((a,b) => b.score - a.score);
+  if (!items.length) { if (seq === sugSeq) { sugItems = []; sugFuzzy = false; drawSugs(q); } return []; }
   // Juego en el que se basa (P144), para decir "Remake de X (2001)"
   const based = [...new Set(items.flatMap(it => ids(it.e, 'P144')))];
   const B = based.length ? (await wd({action:'wbgetentities', ids:based.join('|'), props:'labels|claims', languages:langs}).catch(() => ({}))).entities || {} : {};
@@ -384,7 +431,7 @@ async function load(id) {
     <article class="card story wide" id="story"><h3>${esc(t('story'))}</h3><div class="skel"></div><div class="skel"></div><div class="skel" style="width:60%"></div></article>
     <article class="card" id="reviews"><h3>${esc(t('reviews'))}</h3><div class="skel"></div><div class="skel"></div><div class="skel"></div></article>
     <article class="card facts"><h3>${esc(t('facts'))}</h3>
-      ${(last.upcoming = relFuture(rel), releaseBlock(rel))}
+      ${(last.upcoming = relFuture(rel, e), releaseBlock(rel, last.upcoming))}
       <ul class="rows">
         <li><span>${esc(t('fDev'))}</span><span>${esc(dev.join(', ') || '—')}</span></li>
         <li><span>${esc(t('fPub'))}</span><span>${esc(pubAll.join(', ') || '—')}</span></li>
@@ -581,14 +628,18 @@ const dlcImgFail = async im => {
 };
 /* ---------- Bloque de fecha junto a la portada: salida (pasado) o estreno previsto (futuro) ---------- */
 // ¿Aún no sale? Con fechas imprecisas ("2027", "marzo de 2027") cuenta como futura mientras el periodo no termine
-function relFuture(rel) {
-  if (!rel) return true;
+// Sin fecha registrada: solo cuenta como "por salir" si lo parece (descripción de anunciado/en desarrollo
+// o alguna consola actual); si no, es un juego viejo sin fecha en Wikidata (p. ej. Burger King CD-i)
+const UPC_RX = /upcoming|unreleased|announced|in development|próxim|anunciad|en desarrollo|por salir|futur|à venir|annoncé|kommend|angekündigt|in sviluppo|in uscita|em desenvolvimento/i;
+const MODERN = ['Q63184502', 'Q98973368', 'Q122761124'];   // PS5, Xbox Series X|S, Switch 2
+function relFuture(rel, e) {
+  if (!rel) return !e || UPC_RX.test(`${e.descriptions?.en?.value || ''} ${desc(e)}`) || ids(e, 'P400').some(q => MODERN.includes(q));
   const now = new Date(), today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
   const end = rel.prec === 11 ? +rel.date : rel.prec === 10 ? Date.UTC(rel.y, rel.m, 0) : Date.UTC(rel.y, 11, 31);
   return rel.prec === 11 ? +rel.date > today : end >= today;
 }
-function releaseBlock(rel) {
-  if (!rel) return `<div class="relb tba"><div class="cal"><b class="cd">?</b></div><div class="rinfo"><span class="rl">${esc(t('relSoon'))}</span><b class="rt">${esc(t('relTba'))}</b></div></div>`;
+function releaseBlock(rel, up = true) {
+  if (!rel) return `<div class="relb tba"><div class="cal"><b class="cd">?</b></div><div class="rinfo"><span class="rl">${esc(t(up ? 'relSoon' : 'relOut'))}</span><b class="rt">${esc(t(up ? 'relTba' : 'relUnknown'))}</b></div></div>`;
   const now = new Date(), today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
   const future = relFuture(rel);
   const isToday = rel.prec === 11 && +rel.date === today;

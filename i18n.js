@@ -375,3 +375,11 @@ Object.assign(I18N.pt, {surprise:'Surpreenda-me', surprising:'Escolhendo…', su
 Object.assign(I18N.fr, {surprise:'Surprends-moi', surprising:'Tirage…', surpriseBar:'Choisi au hasard pour vous', surpriseAgain:'🎲 Un autre', surpriseErr:'Échec, réessayez', surpriseHint:'« Surprends-moi » tire un jeu au hasard parmi ceux qui correspondent à vos choix.'});
 Object.assign(I18N.de, {surprise:'Überrasch mich', surprising:'Wähle aus…', surpriseBar:'Zufällig für dich ausgewählt', surpriseAgain:'🎲 Noch eins', surpriseErr:'Hat nicht geklappt, nochmal versuchen', surpriseHint:'„Überrasch mich“ wählt ein zufälliges Spiel aus denen, die zu deiner Auswahl passen.'});
 Object.assign(I18N.it, {surprise:'Sorprendimi', surprising:'Scelgo…', surpriseBar:'Scelto a caso per te', surpriseAgain:'🎲 Un altro', surpriseErr:'Non riuscito, riprova', surpriseHint:'«Sorprendimi» sceglie un gioco a caso tra quelli che corrispondono alle tue scelte.'});
+
+// Fecha desconocida (juegos viejos sin fecha en Wikidata)
+Object.assign(I18N.es, {relUnknown:'Fecha desconocida'});
+Object.assign(I18N.en, {relUnknown:'Date unknown'});
+Object.assign(I18N.pt, {relUnknown:'Data desconhecida'});
+Object.assign(I18N.fr, {relUnknown:'Date inconnue'});
+Object.assign(I18N.de, {relUnknown:'Datum unbekannt'});
+Object.assign(I18N.it, {relUnknown:'Data sconosciuta'});
